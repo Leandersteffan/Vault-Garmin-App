@@ -1,20 +1,30 @@
 import Toybox.Application;
+import Toybox.WatchUi;
 
 class VaultApp extends Application.AppBase {
-    var _delegate;
+
+    var _pending; // {:kind=>String, ...} or null
 
     function initialize() {
         Application.AppBase.initialize();
-        _delegate = new VaultDelegate();
+        _pending = null;
     }
 
-    function onStart(state) {
-        var pair = _delegate.getStartViewAndDelegate();
-        WatchUi.pushView(pair[0], pair[1], WatchUi.SLIDE_IMMEDIATE);
+    function setPending(kind, payload) {
+        _pending = { :kind => kind, :payload => payload };
     }
 
-    // Hand the initial View + its delegate to the runtime
+    function consumePending() {
+        var p = _pending;
+        _pending = null;
+        return p;
+    }
+
+    // Initial view is our own simple menu view (no Menu2).
     function getInitialView() {
-        return _delegate.getStartViewAndDelegate();
+        var view = new MainMenuView();
+        var delegate = new MainMenuDelegate(view);
+        return [ view, delegate ];
     }
 }
+
