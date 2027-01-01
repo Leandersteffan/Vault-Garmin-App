@@ -1,13 +1,50 @@
 <strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <string id="AppName">Vault</string>
 
-    <string id="prompt">Click the menu button</string>
+    <string id="StartUnlock">START to unlock</string>
+    <string id="StartCreate">START to create</string>
+    <string id="Wait">Wait</string>
+    <string id="HoldUpMenu">Hold UP: menu</string>
+    <string id="HoldUpOk">Hold UP: OK</string>
 
-    <string id="menu_label_1">Item 1</string>
-    <string id="menu_label_2">Item 2</string>
+    <string id="EnterCode">Enter code</string>
+    <string id="NewCode">New code</string>
+    <string id="RepeatCode">Repeat code</string>
+    <string id="MinDigits">At least 8 digits</string>
+    <string id="LongerIsBetter">12 or more is better</string>
+    <string id="Strong">Strong</string>
+    <string id="Ok">OK</string>
 
-    <string id="app_name">WatchVault</string>
-    <string id="read_secret">Read secret</string>
-    <string id="edit_create">Edit / Create secret</string>
-    <string id="hint_select">Press START</string>
+    <string id="Unlocking">Unlocking</string>
+    <string id="Encrypting">Encrypting</string>
+
+    <string id="Text">Text</string>
+    <string id="Done">Done</string>
+    <string id="Space">space</string>
+    <string id="ClearText">Clear text</string>
+    <string id="Discard">Discard</string>
+
+    <string id="EditText">Edit text</string>
+    <string id="ChangeCode">Change code</string>
+    <string id="Lock">Lock</string>
+    <string id="Erase">Erase vault</string>
+    <string id="EraseQuestion">Erase for good?</string>
+    <string id="YesErase">Yes, erase</string>
+    <string id="No">No</string>
+    <string id="Erased">Vault erased</string>
+
+    <string id="Saved">Saved</string>
+    <string id="SavedBody">Now unlock it once\nto test your code</string>
+    <string id="SaveFailed">Not saved</string>
+    <string id="SaveFailedBody">The watch could not\nstore the vault</string>
+    <string id="NotOpened">Not opened</string>
+    <string id="NotOpenedBody">Wrong code or\ndamaged data</string>
+    <string id="CodesDiffer">Codes differ</string>
+    <string id="TryAgain">Please try again</string>
+    <string id="TooSimple">Too simple</string>
+    <string id="TooSimpleBody">Use a code that is\nharder to guess</string>
+
+    <string id="About">About</string>
+    <string id="AboutBody">AES-256, offline\nno app settings</string>
+    <string id="CostPerGuess">Hashing per guess</string>
 </strings>

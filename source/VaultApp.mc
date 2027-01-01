@@ -1,30 +1,39 @@
 import Toybox.Application;
+import Toybox.Lang;
+import Toybox.Timer;
 import Toybox.WatchUi;
 
 class VaultApp extends Application.AppBase {
 
-    var _pending; // {:kind=>String, ...} or null
+    private var _timer as Timer.Timer?;
 
     function initialize() {
-        Application.AppBase.initialize();
-        _pending = null;
+        AppBase.initialize();
     }
 
-    function setPending(kind, payload) {
-        _pending = { :kind => kind, :payload => payload };
+    function onStart(state as Dictionary?) as Void {
+        Guard.startWaiting();
+        // One timer for the whole app: auto-lock and the lockout countdown.
+        var timer = new Timer.Timer();
+        timer.start(method(:onSecond), 1000, true);
+        _timer = timer;
     }
 
-    function consumePending() {
-        var p = _pending;
-        _pending = null;
-        return p;
+    function onStop(state as Dictionary?) as Void {
+        if (_timer != null) {
+            _timer.stop();
+        }
+        Session.lock();
     }
 
-    // Initial view is our own simple menu view (no Menu2).
-    function getInitialView() {
-        var view = new MainMenuView();
-        var delegate = new MainMenuDelegate(view);
-        return [ view, delegate ];
+    function onSecond() as Void {
+        Session.lockIfIdle();
+        if (!Nav.isOpen() && Guard.waitSeconds(Guard.failures()) > 0) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function getInitialView() as [Views] or [Views, InputDelegates] {
+        return [new HomeView(), new HomeDelegate()];
     }
 }
-
