@@ -1,13 +1,127 @@
 <strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <string id="AppName">Vault</string>
+    <string id="Version">Vault 3.0</string>
 
-    <string id="prompt">Click the menu button</string>
+    <!-- Home -->
+    <string id="StartUnlock">START to unlock</string>
+    <string id="StartCreate">START to create</string>
+    <string id="Wait">Wait</string>
+    <string id="HoldUpMenu">Hold UP: menu</string>
+    <string id="Tips">Tips</string>
+    <string id="About">About</string>
+    <string id="AboutBody">AES-256, offline\nno app settings</string>
+    <string id="CostPerGuess">Hashing per guess</string>
 
-    <string id="menu_label_1">Item 1</string>
-    <string id="menu_label_2">Item 2</string>
+    <!-- Codes -->
+    <string id="EnterCode">Enter code</string>
+    <string id="NewCode">New code</string>
+    <string id="DecoyCode">Decoy code</string>
+    <string id="RepeatCode">Repeat code</string>
+    <string id="OwnCode">Choose my own</string>
+    <string id="RandomCode">Random code</string>
+    <string id="HowStrong">How strong?</string>
+    <string id="RememberThis">Remember this</string>
+    <string id="ChangeLength">UP/DOWN: length</string>
+    <string id="MinLength">At least 4</string>
+    <string id="ToTryAll">to try all codes</string>
+    <string id="EasyToGuess">Easy to guess</string>
+    <string id="TriedFirst">tried first</string>
+    <string id="OtherCode">Other code</string>
+    <string id="UseAnyway">Use anyway</string>
+    <string id="HoldUpOk">Hold UP: OK</string>
+    <string id="Ok">OK</string>
+    <string id="InfoItem">( i )</string>
+    <string id="CodesDiffer">Codes differ</string>
+    <string id="TryAgain">Please try again</string>
+    <string id="CodeTakenBody">This code is\nalready in use</string>
+    <string id="CodeChanged">Code changed</string>
+    <string id="VaultReady">Vault ready</string>
+    <string id="VaultReadyBody">Now add your\nfirst entry</string>
 
-    <string id="app_name">WatchVault</string>
-    <string id="read_secret">Read secret</string>
-    <string id="edit_create">Edit / Create secret</string>
-    <string id="hint_select">Press START</string>
+    <!-- Results -->
+    <string id="Unlocking">Unlocking</string>
+    <string id="Encrypting">Encrypting</string>
+    <string id="NotOpened">Not opened</string>
+    <string id="NotOpenedBody">Wrong code or\ndamaged data</string>
+    <string id="TriesLeft">Tries left</string>
+    <string id="TooManyTries">Too many\nwrong codes</string>
+    <string id="SaveFailed">Not saved</string>
+    <string id="SaveFailedBody">The watch could not\nstore the vault</string>
+
+    <!-- Entries -->
+    <string id="NewEntry">+ New entry</string>
+    <string id="Lock">Lock</string>
+    <string id="NamePasswords">Passwords</string>
+    <string id="NameWallet">Crypto wallet</string>
+    <string id="NameBank">Bank account</string>
+    <string id="NameCard">Card PIN</string>
+    <string id="NameNote">Note</string>
+    <string id="OwnName">Own name</string>
+    <string id="EditText">Edit text</string>
+    <string id="Rename">Rename</string>
+    <string id="Delete">Delete</string>
+    <string id="DeleteQuestion">Delete entry?</string>
+    <string id="YesDelete">Yes, delete</string>
+    <string id="VaultFull">Vault is full</string>
+    <string id="VaultFullBody">Shorten the text or\ndelete an entry</string>
+
+    <!-- Typing -->
+    <string id="Text">Text</string>
+    <string id="Done">Done</string>
+    <string id="Space">space</string>
+    <string id="Gap">gap [?]</string>
+    <string id="ClearText">Clear text</string>
+    <string id="Discard">Discard</string>
+
+    <!-- Settings -->
+    <string id="Settings">Settings</string>
+    <string id="AutoLock">Auto-lock</string>
+    <string id="ChangeCode">Change code</string>
+    <string id="SelfErase">Self-erase</string>
+    <string id="Decoy">Decoy</string>
+    <string id="On">on</string>
+    <string id="Off">off</string>
+    <string id="WhatIsThis">What is this?</string>
+    <string id="TurnOn">Turn on</string>
+    <string id="TurnOff">Turn off</string>
+    <string id="DecoyQuestion">Add a decoy?</string>
+    <string id="YesSetUp">Yes, set up</string>
+    <string id="NewDecoy">Start over</string>
+    <string id="Remove">Remove</string>
+    <string id="RemoveQuestion">Remove decoy?</string>
+    <string id="YesRemove">Yes, remove</string>
+    <string id="DecoyReady">Decoy ready</string>
+    <string id="DecoyReadyBody">Unlock with it and\nadd some entries</string>
+    <string id="Erase">Erase vault</string>
+    <string id="EraseQuestion">Erase for good?</string>
+    <string id="YesErase">Yes, erase</string>
+    <string id="No">No</string>
+    <string id="Erased">Vault erased</string>
+
+    <!-- Explanations, at most 5 lines of about 22 characters per page -->
+    <string id="Tip1">Keep a second copy\nof everything at home.\nWatches break and\nget lost.</string>
+    <string id="Tip2">For wallets and bank\naccounts: only keep\nas much there as you\nneed in an emergency.</string>
+
+    <string id="SplitTitle">Split it</string>
+    <string id="Split1">Optional, but good:\nkeep a part of your\npassword only in\nyour head.</string>
+    <string id="Split2">Type the rest and put\na gap [?] where your\npart belongs. It is\non the wheel.</string>
+    <string id="Split3">Then your password is\nuseless to others,\neven if they open\nthe vault.</string>
+    <string id="Split4">Take 4 or more random\ncharacters that you\nwill never forget.</string>
+    <string id="Split5">Not for wallet words:\none missing word is\nfound in seconds. Use\na wallet passphrase.</string>
+
+    <string id="StrengthTitle">How strong?</string>
+    <string id="Strength1">While you type, you see\nhow long one fast\ngraphics card needs to\ntry all such codes.</string>
+    <string id="Strength2">Random digits:\n8: 17 minutes\n12: 4 months\n16: 3,200 years\n20: 32 million years</string>
+    <string id="Strength3">Letters help a lot, but\nonly if you use them.\nCodes with just digits\nare tried first.</string>
+    <string id="Strength4">Birthdays, names and\nreal words are much\nweaker than shown.</string>
+
+    <string id="Erase1">Erases everything\nafter 10 wrong codes\nin a row.</string>
+    <string id="Erase2">From the 5th one on\nyou have to wait, so it\ntakes over 30 minutes\nto get there.</string>
+    <string id="Erase3">It does not help if\nsomebody copied the\nfile before. Only a\nlong code does.</string>
+
+    <string id="Decoy1">A second code that\nopens another vault\nwith harmless entries.</string>
+    <string id="Decoy2">If somebody forces you\nto open your vault, you\nenter the decoy code.</string>
+    <string id="Decoy3">Neither the decoy nor\nthe stored file shows\nthat there is a real\nvault too.</string>
+    <string id="Decoy4">You can only add it\nwhile you create a vault.\nLater, nothing in the\ndecoy hints at it.</string>
+    <string id="Decoy5">When it is ready, unlock\nwith the decoy code and\nadd a few believable\nentries.</string>
 </strings>

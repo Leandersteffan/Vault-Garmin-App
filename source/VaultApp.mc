@@ -1,20 +1,39 @@
 import Toybox.Application;
+import Toybox.Lang;
+import Toybox.Timer;
+import Toybox.WatchUi;
 
 class VaultApp extends Application.AppBase {
-    var _delegate;
+
+    private var _timer as Timer.Timer?;
 
     function initialize() {
-        Application.AppBase.initialize();
-        _delegate = new VaultDelegate();
+        AppBase.initialize();
     }
 
-    function onStart(state) {
-        var pair = _delegate.getStartViewAndDelegate();
-        WatchUi.pushView(pair[0], pair[1], WatchUi.SLIDE_IMMEDIATE);
+    function onStart(state as Dictionary?) as Void {
+        Guard.startWaiting();
+        // One timer for the whole app: auto-lock and the lockout countdown.
+        var timer = new Timer.Timer();
+        timer.start(method(:onSecond), 1000, true);
+        _timer = timer;
     }
 
-    // Hand the initial View + its delegate to the runtime
-    function getInitialView() {
-        return _delegate.getStartViewAndDelegate();
+    function onStop(state as Dictionary?) as Void {
+        if (_timer != null) {
+            _timer.stop();
+        }
+        Session.lock();
+    }
+
+    function onSecond() as Void {
+        Session.lockIfIdle();
+        if (!Nav.isOpen() && Guard.waitSeconds(Guard.failures()) > 0) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function getInitialView() as [Views] or [Views, InputDelegates] {
+        return [new HomeView(), new HomeDelegate()];
     }
 }
