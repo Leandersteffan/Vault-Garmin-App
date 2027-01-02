@@ -1,11 +1,10 @@
-import Toybox.Cryptography;
 import Toybox.Lang;
 
-// The digit wheel starts at a random digit every time. Somebody who counts
-// your button presses learns nothing about the code.
+// The wheel for the code starts at a random character every time. Somebody who
+// counts your button presses learns nothing about the code.
 module WheelStart {
 
-    function next() as Number {
-        return Cryptography.randomBytes(1)[0] % 10;
+    function next(count as Number) as Number {
+        return VaultCrypto.random(count);
     }
 }

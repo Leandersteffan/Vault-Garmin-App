@@ -10,11 +10,6 @@ module VaultCrypto {
     const IV_BYTES = 16;
     const TAG_BYTES = 32;
 
-    // The text is always stored in a frame of this size (1 length byte + text
-    // + zeros), so the file size does not reveal how long the secret is.
-    const FRAME_BYTES = 256;
-    const TEXT_MAX = 250;
-
     function hmac(key as ByteArray, message as ByteArray) as ByteArray {
         var mac = new Cryptography.HashBasedMessageAuthenticationCode({
             :algorithm => Cryptography.HASH_SHA256,
@@ -29,30 +24,13 @@ module VaultCrypto {
         return [hmac(seed, [0x65, 0x6e, 0x63]b), hmac(seed, [0x6d, 0x61, 0x63]b)] as Array<ByteArray>;
     }
 
-    function encryptText(kEnc as ByteArray, iv as ByteArray, text as ByteArray, length as Number) as ByteArray {
-        var frame = new [FRAME_BYTES]b;
-        frame[0] = length;
-        for (var i = 0; i < length; i++) {
-            frame[i + 1] = text[i];
-        }
-        var ciphertext = _cipher(kEnc, iv).encrypt(frame);
-        wipe(frame);
-        return ciphertext;
+    // The data must be a multiple of 16 bytes long.
+    function encrypt(key as ByteArray, iv as ByteArray, data as ByteArray) as ByteArray {
+        return _cipher(key, iv).encrypt(data);
     }
 
-    // Writes the text into `text` and returns its length, or -1 if the frame
-    // is not valid. Only call this after the MAC was verified.
-    function decryptText(kEnc as ByteArray, iv as ByteArray, ciphertext as ByteArray, text as ByteArray) as Number {
-        var frame = _cipher(kEnc, iv).decrypt(ciphertext);
-        var length = frame[0];
-        if (length > TEXT_MAX) {
-            length = -1;
-        }
-        for (var i = 0; i < length; i++) {
-            text[i] = frame[i + 1];
-        }
-        wipe(frame);
-        return length;
+    function decrypt(key as ByteArray, iv as ByteArray, data as ByteArray) as ByteArray {
+        return _cipher(key, iv).decrypt(data);
     }
 
     // Takes the same time no matter where the first difference is.
@@ -68,11 +46,27 @@ module VaultCrypto {
     }
 
     function wipe(bytes as ByteArray?) as Void {
-        if (bytes != null) {
-            for (var i = 0; i < bytes.size(); i++) {
-                bytes[i] = 0;
-            }
+        if (bytes == null) {
+            return;
         }
+        var size = bytes.size();
+        var i = 0;
+        for (; i + 4 <= size; i += 4) {
+            bytes.encodeNumber(0, Lang.NUMBER_FORMAT_UINT32, { :offset => i });
+        }
+        for (; i < size; i++) {
+            bytes[i] = 0;
+        }
+    }
+
+    // A random number from 0 to count - 1, each equally likely.
+    function random(count as Number) as Number {
+        var limit = 256 - 256 % count;
+        var value = Cryptography.randomBytes(1)[0];
+        while (value >= limit) {
+            value = Cryptography.randomBytes(1)[0];
+        }
+        return value % count;
     }
 
     // An ID that is different for every watch and every app. It is mixed into

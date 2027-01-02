@@ -56,7 +56,7 @@ class AboutView extends WatchUi.View {
 
     function onUpdate(dc as Graphics.Dc) as Void {
         Ui.clear(dc);
-        Ui.text(dc, 22, Graphics.FONT_MEDIUM, Ui.ACCENT, "Vault 2.0");
+        Ui.text(dc, 22, Graphics.FONT_MEDIUM, Ui.ACCENT, Ui.str(Rez.Strings.Version));
         Ui.text(dc, 45, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, Ui.str(Rez.Strings.AboutBody));
         Ui.text(dc, 72, Graphics.FONT_XTINY, Ui.DIM, Ui.str(Rez.Strings.CostPerGuess));
         Ui.text(dc, 81, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, _cost);

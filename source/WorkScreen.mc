@@ -4,11 +4,11 @@ import Toybox.Lang;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// Derives the key in the background of a progress ring, then opens an existing
-// vault or encrypts a new one.
+// Derives the key while a ring shows the progress, then hands it over.
+// Purposes: :unlock, :create (new vault), :change (new code), :decoy.
 class WorkView extends WatchUi.View {
 
-    private var _creating as Boolean;
+    private var _purpose as Symbol;
     private var _title as String;
     private var _deriver as KeyDeriver?;
     private var _file as VaultFile?;
@@ -17,24 +17,28 @@ class WorkView extends WatchUi.View {
     private var _timer as Timer.Timer = new Timer.Timer();
     private var _running as Boolean = false;
 
-    function initialize(code as ByteArray, creating as Boolean) {
+    function initialize(code as ByteArray, purpose as Symbol) {
         View.initialize();
-        _creating = creating;
-        _title = Ui.str(creating ? Rez.Strings.Encrypting : Rez.Strings.Unlocking);
+        _purpose = purpose;
+        _title = Ui.str(purpose == :unlock ? Rez.Strings.Unlocking : Rez.Strings.Encrypting);
 
         var deviceId = VaultCrypto.deviceId();
-        if (creating) {
+        if (purpose == :create) {
             _salt = Cryptography.randomBytes(VaultCrypto.SALT_BYTES);
             _flags = deviceId != null ? VaultFile.FLAG_DEVICE_BOUND : 0;
         } else {
-            Guard.countTry();
-            _file = VaultFile.load();
+            if (purpose == :unlock) {
+                Guard.countTry();
+                _file = VaultFile.load();
+            } else {
+                _file = Session.file;
+            }
             _salt = _file != null ? _file.salt : new [VaultCrypto.SALT_BYTES]b;
             if (_file != null && (_file.flags & VaultFile.FLAG_DEVICE_BOUND) == 0) {
                 deviceId = null;
             }
         }
-        if (creating || _file != null) {
+        if (purpose == :create || _file != null) {
             _deriver = new KeyDeriver(code, deviceId, _salt);
         }
         VaultCrypto.wipe(code);
@@ -67,7 +71,7 @@ class WorkView extends WatchUi.View {
         }
         var target = _file != null ? _file.units : KeyDeriver.MAX_UNITS;
         deriver.runSlice(target);
-        if (_creating ? deriver.isStrongEnough() : deriver.units() >= target) {
+        if (_file == null ? deriver.isStrongEnough() : deriver.units() >= target) {
             _stop();
             _finish(deriver);
         } else {
@@ -79,30 +83,42 @@ class WorkView extends WatchUi.View {
         var seed = deriver.seed();
         var keys = VaultCrypto.splitSeed(seed);
         VaultCrypto.wipe(seed);
-
-        if (_creating) {
-            var created = VaultFile.seal(_flags, deriver.units(), _salt, keys, Session.text.bytes, Session.text.length, null);
-            if (created.save()) {
-                Guard.reset();
-                Flow.created();
+        if (_purpose == :unlock) {
+            _unlock(keys);
+        } else if (_purpose == :create) {
+            Session.open(keys, VaultFile.create(_flags, deriver.units(), _salt), VaultCrypto.random(2), new Entries());
+            Flow.codeSaved(Session.save());
+        } else if (_purpose == :change) {
+            if (Session.isUsedByOther(keys)) {
+                Flow.codeTaken();
             } else {
-                Flow.saveFailed();
+                Flow.codeSaved(Session.changeKeys(keys));
             }
-            return;
+        } else {
+            var own = Session.keys;
+            if (own != null && VaultCrypto.equal(own[1], keys[1])) {
+                Flow.codeTaken();
+            } else {
+                Flow.codeSaved(Session.addDecoy(keys));
+            }
         }
+    }
 
-        Session.text.clear();
+    // Always looks at both slots, so the time does not reveal which one fits.
+    private function _unlock(keys as Array<ByteArray>) as Void {
         var file = _file as VaultFile;
-        var length = file.open(keys, Session.text.bytes);
-        if (length < 0) {
+        var first = file.open(0, keys);
+        var second = file.open(1, keys);
+        var frame = first != null ? first : second;
+        if (frame == null) {
             Guard.startWaiting();
             Flow.unlockFailed();
-        } else {
-            Guard.reset();
-            Session.text.length = length;
-            Session.unlocked(keys, file);
-            Flow.showSecret();
+            return;
         }
+        Guard.reset();
+        Session.open(keys, file, first != null ? 0 : 1, Entries.unpack(frame));
+        VaultCrypto.wipe(frame);
+        Flow.entryList();
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

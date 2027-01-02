@@ -16,6 +16,8 @@ You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/), the
 
 To update, copy the new file over the old one. Your vault stays, as long as the app is not deleted from the watch.
 
+A vault made with version 2.0 cannot be opened by 3.0. Hold UP, choose Erase and create a new one.
+
 Try it with a harmless text first. Encrypting should take about 3 seconds and unlocking about the same.
 
 ## In the simulator

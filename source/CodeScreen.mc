@@ -2,97 +2,99 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Enter the code: UP/DOWN turn the wheel, START takes the digit, BACK deletes.
-// OK is on the wheel between 9 and 0. Holding UP is a shortcut for OK.
+// Enter a code: UP/DOWN turn the wheel, START takes the character, BACK
+// deletes. OK, other characters and, for a new code, an explanation are on the
+// wheel above the first character. Holding UP is a shortcut for OK.
 class CodeView extends WatchUi.View {
 
-    private const OK = 10;
-
-    private var _purpose as Symbol;
+    private var _stage as Symbol;
     private var _title as String;
-    private var _code as TextBuffer = new TextBuffer(CodeRules.MAX_DIGITS);
-    private var _position as Number = 0;
+    private var _wheel as CharWheel;
 
-    function initialize(purpose as Symbol) {
+    // Stages: :unlock, :first (new code) and :repeat (new code, second time).
+    function initialize(stage as Symbol, title as String) {
         View.initialize();
-        _purpose = purpose;
-        _title = Ui.str(purpose == :unlock ? Rez.Strings.EnterCode
-            : (purpose == :create ? Rez.Strings.NewCode : Rez.Strings.RepeatCode));
-        _position = WheelStart.next();
+        _stage = stage;
+        _title = title;
+        var ok = Ui.str(Rez.Strings.Ok);
+        _wheel = stage == :first
+            ? new CharWheel([:info, :set, :ok] as Array<Symbol>, [Ui.str(Rez.Strings.InfoItem), "", ok] as Array<String>, CharWheel.DIGITS)
+            : new CharWheel([:set, :ok] as Array<Symbol>, ["", ok] as Array<String>, CharWheel.DIGITS);
+        _spin();
     }
 
-    function onHide() as Void {
-        _code.clear();
+    private function _spin() as Void {
+        _wheel.goToCharacter(WheelStart.next(_wheel.setSize()));
     }
 
     function turn(step as Number) as Void {
-        _position = (_position + step + 11) % 11;
+        _wheel.turn(step);
         WatchUi.requestUpdate();
     }
 
     function select() as Void {
-        if (_position == OK) {
+        var special = _wheel.special();
+        if (special == :ok) {
             submit();
-        } else if (_code.add(0x30 + _position)) {
-            _position = WheelStart.next();
-            WatchUi.requestUpdate();
+            return;
+        } else if (special == :info) {
+            Flow.explainStrength();
+            return;
+        } else if (special == :set) {
+            _wheel.nextSet();
+        } else if (Session.code.add(_wheel.character())) {
+            _spin();
         } else {
             Ui.buzz();
         }
+        WatchUi.requestUpdate();
     }
 
     function submit() as Void {
-        if (_code.length < CodeRules.MIN_DIGITS) {
+        if (Session.code.length < CodeRules.MIN_LENGTH) {
             Ui.buzz();
             return;
         }
-        var code = _code.bytes.slice(0, _code.length);
-        _code.clear();
-        Flow.codeEntered(_purpose, code);
+        var code = Session.code.copy();
+        Session.code.clear();
+        Flow.codeEntered(_stage, code);
     }
 
     function back() as Void {
-        if (_code.length == 0) {
-            Flow.codeCancelled();
+        if (Session.code.length == 0) {
+            Flow.codeCancelled(_stage);
         } else {
-            _code.removeLast();
+            Session.code.removeLast();
             WatchUi.requestUpdate();
         }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         Ui.clear(dc);
-        Ui.text(dc, 14, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, _title);
+        Ui.text(dc, 13, Graphics.FONT_SMALL, Graphics.COLOR_WHITE, _title);
         _drawDots(dc);
-        Ui.wheel(dc, 57, _label(_position - 1), _label(_position), _label(_position + 1));
+        Ui.wheel(dc, 53, _wheel.label(-1), _wheel.label(0), _wheel.label(1));
 
-        var hint = "";
-        var color = Ui.DIM;
-        if (_code.length < CodeRules.MIN_DIGITS) {
-            hint = Ui.str(Rez.Strings.MinDigits);
-        } else if (_purpose == :create) {
-            var strong = _code.length >= 12;
-            hint = Ui.str(strong ? Rez.Strings.Strong : Rez.Strings.LongerIsBetter);
-            color = strong ? Graphics.COLOR_GREEN : Ui.WARNING;
+        if (Session.code.length < CodeRules.MIN_LENGTH) {
+            Ui.text(dc, 86, Graphics.FONT_XTINY, Ui.DIM, Ui.str(Rez.Strings.MinLength));
+        } else if (_stage == :first) {
+            Strength.draw(dc, Session.code.copy());
         } else {
-            hint = Ui.str(Rez.Strings.HoldUpOk);
+            Ui.text(dc, 86, Graphics.FONT_XTINY, Ui.DIM, Ui.str(Rez.Strings.HoldUpOk));
         }
-        Ui.text(dc, 87, Graphics.FONT_XTINY, color, hint);
-    }
-
-    private function _label(position as Number) as String {
-        var p = (position + 11) % 11;
-        return p == OK ? Ui.str(Rez.Strings.Ok) : p.toString();
     }
 
     private function _drawDots(dc as Graphics.Dc) as Void {
-        var count = _code.length > CodeRules.MIN_DIGITS ? _code.length : CodeRules.MIN_DIGITS;
+        var count = Session.code.length;
+        if (count < CodeRules.MIN_LENGTH) {
+            count = CodeRules.MIN_LENGTH;
+        }
         var gap = count > 12 ? 8 : 16;
         var radius = count > 12 ? 3 : 5;
         var x = dc.getWidth() / 2 - (count - 1) * gap / 2;
-        var y = dc.getHeight() * 27 / 100;
+        var y = dc.getHeight() * 25 / 100;
         for (var i = 0; i < count; i++) {
-            if (i < _code.length) {
+            if (i < Session.code.length) {
                 dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
                 dc.fillCircle(x + i * gap, y, radius);
             } else {
@@ -100,6 +102,27 @@ class CodeView extends WatchUi.View {
                 dc.drawCircle(x + i * gap, y, radius);
             }
         }
+    }
+}
+
+// Shows at the bottom of the screen how long a code would hold.
+module Strength {
+
+    const ONE_MONTH = 2600000.0d;
+    const TEN_YEARS = 315576000.0d;
+
+    function draw(dc as Graphics.Dc, code as ByteArray) as Void {
+        var simple = CodeRules.isTooSimple(code);
+        var seconds = CodeRules.secondsToCrack(code, code.size());
+        VaultCrypto.wipe(code);
+        var color = Graphics.COLOR_GREEN;
+        if (simple || seconds < ONE_MONTH) {
+            color = Graphics.COLOR_RED;
+        } else if (seconds < TEN_YEARS) {
+            color = Ui.WARNING;
+        }
+        Ui.text(dc, 81, Graphics.FONT_XTINY, color, simple ? Ui.str(Rez.Strings.EasyToGuess) : CodeRules.describe(seconds));
+        Ui.text(dc, 89, Graphics.FONT_XTINY, Ui.DIM, Ui.str(simple ? Rez.Strings.TriedFirst : Rez.Strings.ToTryAll));
     }
 }
 

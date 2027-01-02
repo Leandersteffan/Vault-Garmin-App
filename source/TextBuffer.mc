@@ -5,13 +5,15 @@ class TextBuffer {
 
     var bytes as ByteArray;
     var length as Number = 0;
+    var limit as Number;
 
     function initialize(capacity as Number) {
         bytes = new [capacity]b;
+        limit = capacity;
     }
 
     function add(code as Number) as Boolean {
-        if (length >= bytes.size()) {
+        if (length >= limit) {
             return false;
         }
         bytes[length] = code;
@@ -31,10 +33,16 @@ class TextBuffer {
         length = 0;
     }
 
-    function copyFrom(other as TextBuffer) as Void {
+    // Starts over with the given text and maximum length.
+    function load(text as ByteArray, newLimit as Number) as Void {
         clear();
-        for (var i = 0; i < other.length; i++) {
-            add(other.bytes[i]);
+        limit = newLimit;
+        for (var i = 0; i < text.size(); i++) {
+            add(text[i]);
         }
+    }
+
+    function copy() as ByteArray {
+        return bytes.slice(0, length);
     }
 }

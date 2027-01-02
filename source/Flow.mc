@@ -4,166 +4,491 @@ import Toybox.WatchUi;
 // Which screen follows which. All decisions about the order are in this file.
 module Flow {
 
+    // What the code that is being entered is for: :create, :change or :decoy.
+    var _codePurpose as Symbol = :create;
+    var _codeIsRandom as Boolean = false;
+
+    // The entry that is open, or -1 for a new one that is not saved yet.
+    var _entry as Number = -1;
+    var _newName as ByteArray = []b;
+    var _typingName as Boolean = false;
+
+    function _item(id as Object, label as ResourceId) as Array {
+        return [id, Ui.str(label)];
+    }
+
+    function _home() as Method() as Void {
+        return new Method(Nav, :lockAndGoHome);
+    }
+
     // --- Home ---
 
+    function newVault() as Void {
+        _codePurpose = :create;
+        codeMenu();
+    }
+
     function homeMenu() as Void {
-        var items = [[:about, Rez.Strings.About]];
+        var items = [_item(:tips, Rez.Strings.Tips), _item(:about, Rez.Strings.About)];
         if (VaultFile.exists()) {
-            items.add([:erase, Rez.Strings.Erase]);
+            items.add(_item(:erase, Rez.Strings.Erase));
         }
-        showMenu(Rez.Strings.AppName, items, new Method(Nav, :lockAndGoHome));
+        Ui.menu(Ui.str(Rez.Strings.AppName), items, 0, new Method(Flow, :pickedHome), _home());
     }
 
-    // --- Create, edit and read ---
-
-    function editText() as Void {
-        Session.draft.copyFrom(Session.text);
-        var view = new TextEditView();
-        Session.typing = true;
-        Nav.go(view, new TextEditDelegate(view));
-    }
-
-    function textDone() as Void {
-        Session.typing = false;
-        Session.text.copyFrom(Session.draft);
-        Session.draft.clear();
-        if (Session.keys == null) {
-            enterCode(:create);
-        } else if (Session.saveText()) {
-            Ui.message(Rez.Strings.AppName, Rez.Strings.Saved, new Method(Flow, :showSecret));
+    function pickedHome(id as Object) as Void {
+        if (id == :tips) {
+            _tips(_home());
+        } else if (id == :about) {
+            Nav.go(new AboutView(), new MessageDelegate(_home()));
         } else {
-            saveFailed();
+            askErase();
         }
     }
 
-    function textDiscarded() as Void {
-        Session.typing = false;
-        Session.draft.clear();
-        if (Session.keys == null) {
+    function askErase() as Void {
+        Ui.menu(Ui.str(Rez.Strings.EraseQuestion),
+            [_item(:no, Rez.Strings.No), _item(:yes, Rez.Strings.YesErase)], 0, new Method(Flow, :pickedErase), _home());
+    }
+
+    function pickedErase(id as Object) as Void {
+        if (id == :yes) {
+            VaultFile.erase();
+            Ui.message(Ui.str(Rez.Strings.AppName), Ui.str(Rez.Strings.Erased), _home());
+        } else {
             Nav.lockAndGoHome();
-        } else {
-            showSecret();
         }
     }
 
-    function showSecret() as Void {
-        var view = new SecretView();
+    // --- Entries ---
+
+    function entryName(index as Number) as String {
+        var name = Session.entries.name(index);
+        var result = "";
+        for (var i = 0; i < name.size(); i++) {
+            result += name[i].toChar().toString();
+        }
+        return result;
+    }
+
+    function entryList() as Void {
+        Session.typing = false;
+        var items = [];
+        for (var i = 0; i < Session.entries.size(); i++) {
+            items.add([i, entryName(i)]);
+        }
+        items.add(_item(:add, Rez.Strings.NewEntry));
+        items.add(_item(:settings, Rez.Strings.Settings));
+        items.add(_item(:lock, Rez.Strings.Lock));
+        Ui.menu(Ui.str(Rez.Strings.AppName), items, _entry > 0 ? _entry : 0, new Method(Flow, :pickedEntry), _home());
+    }
+
+    function pickedEntry(id as Object) as Void {
+        if (id instanceof Number) {
+            _entry = id;
+            showEntry();
+        } else if (id == :add) {
+            nameMenu();
+        } else if (id == :settings) {
+            settings();
+        } else {
+            Nav.lockAndGoHome();
+        }
+    }
+
+    function showEntry() as Void {
+        Session.typing = false;
+        var view = new SecretView(_entry);
         Nav.go(view, new SecretDelegate(view));
     }
 
-    function secretMenu() as Void {
-        showMenu(Rez.Strings.AppName, [
-            [:edit, Rez.Strings.EditText],
-            [:code, Rez.Strings.ChangeCode],
-            [:lock, Rez.Strings.Lock],
-            [:erase, Rez.Strings.Erase]
-        ], new Method(Flow, :showSecret));
+    function entryMenu() as Void {
+        Ui.menu(entryName(_entry), [
+            _item(:edit, Rez.Strings.EditText),
+            _item(:rename, Rez.Strings.Rename),
+            _item(:delete, Rez.Strings.Delete)
+        ], 0, new Method(Flow, :pickedEntryMenu), new Method(Flow, :showEntry));
     }
 
-    // --- Code: :unlock, :create (first entry), :repeat (second entry) ---
+    function pickedEntryMenu(id as Object) as Void {
+        if (id == :edit) {
+            _startTyping(false, Session.entries.text(_entry));
+        } else if (id == :rename) {
+            _startTyping(true, Session.entries.name(_entry));
+        } else {
+            Ui.menu(Ui.str(Rez.Strings.DeleteQuestion),
+                [_item(:no, Rez.Strings.No), _item(:yes, Rez.Strings.YesDelete)], 0,
+                new Method(Flow, :pickedDelete), new Method(Flow, :showEntry));
+        }
+    }
 
-    function enterCode(purpose as Symbol) as Void {
-        var view = new CodeView(purpose);
+    function pickedDelete(id as Object) as Void {
+        if (id == :yes) {
+            Session.entries.remove(_entry);
+            _entry = 0;
+            _saved(new Method(Flow, :entryList));
+        } else {
+            showEntry();
+        }
+    }
+
+    // Ready-made names save a lot of typing.
+    function nameMenu() as Void {
+        _entry = -1;
+        var items = [];
+        var names = [Rez.Strings.NamePasswords, Rez.Strings.NameWallet, Rez.Strings.NameBank,
+            Rez.Strings.NameCard, Rez.Strings.NameNote];
+        for (var i = 0; i < names.size(); i++) {
+            var name = Ui.str(names[i]);
+            items.add([name, name]);
+        }
+        items.add(_item(:own, Rez.Strings.OwnName));
+        Ui.menu(Ui.str(Rez.Strings.NewEntry), items, 0, new Method(Flow, :pickedName), new Method(Flow, :entryList));
+    }
+
+    function pickedName(id as Object) as Void {
+        _newName = []b;
+        if (id instanceof String) {
+            var chars = id.toCharArray();
+            for (var i = 0; i < chars.size(); i++) {
+                _newName.add(chars[i].toNumber());
+            }
+            _startTyping(false, []b);
+        } else {
+            _startTyping(true, []b);
+        }
+    }
+
+    // --- Typing ---
+
+    function _startTyping(forName as Boolean, text as ByteArray) as Void {
+        _typingName = forName;
+        Session.draft.load(text, forName ? Entries.NAME_MAX : Entries.TEXT_MAX);
+        backToTyping();
+    }
+
+    // Returns to the editor without losing the draft.
+    function backToTyping() as Void {
+        Session.typing = true;
+        var view = new TextEditView(_typingName);
+        Nav.go(view, new TextEditDelegate(view));
+    }
+
+    function typingMenu() as Void {
+        Ui.menu(Ui.str(Rez.Strings.Text), [
+            _item(:done, Rez.Strings.Done),
+            _item(:clear, Rez.Strings.ClearText),
+            _item(:discard, Rez.Strings.Discard)
+        ], 0, new Method(Flow, :pickedTyping), new Method(Flow, :backToTyping));
+    }
+
+    function pickedTyping(id as Object) as Void {
+        if (id == :done) {
+            textDone();
+        } else if (id == :clear) {
+            Session.draft.clear();
+            backToTyping();
+        } else {
+            textDiscarded();
+        }
+    }
+
+    function textDone() as Void {
+        if (Session.draft.length == 0) {
+            Ui.buzz();
+            backToTyping();
+            return;
+        }
+        var text = Session.draft.copy();
+        if (_typingName && _entry < 0) {
+            // The name of a new entry; its text comes next.
+            _newName = text;
+            _startTyping(false, []b);
+            return;
+        }
+        var fits = false;
+        if (_typingName) {
+            fits = Session.entries.setName(_entry, text);
+        } else if (_entry >= 0) {
+            fits = Session.entries.setText(_entry, text);
+        } else {
+            fits = Session.entries.add(_newName, text);
+        }
+        if (!fits) {
+            VaultCrypto.wipe(text);
+            Ui.message(Ui.str(Rez.Strings.VaultFull), Ui.str(Rez.Strings.VaultFullBody), new Method(Flow, :typingMenu));
+            return;
+        }
+        if (_entry < 0) {
+            _entry = Session.entries.size() - 1;
+        }
+        Session.draft.clear();
+        _saved(new Method(Flow, :showEntry));
+    }
+
+    function textDiscarded() as Void {
+        Session.draft.clear();
+        if (_entry < 0) {
+            entryList();
+        } else {
+            showEntry();
+        }
+    }
+
+    function explainSplit() as Void {
+        Ui.info(Rez.Strings.SplitTitle, _splitPages(), new Method(Flow, :backToTyping));
+    }
+
+    // --- Codes ---
+
+    function codeMenu() as Void {
+        Session.setFirstCode(null);
+        Session.code.clear();
+        _codeIsRandom = false;
+        Ui.menu(Ui.str(_codeTitle()), [
+            _item(:own, Rez.Strings.OwnCode),
+            _item(:random, Rez.Strings.RandomCode),
+            _item(:info, Rez.Strings.HowStrong)
+        ], 0, new Method(Flow, :pickedCodeMenu), new Method(Flow, :leaveCodes));
+    }
+
+    function _codeTitle() as ResourceId {
+        return _codePurpose == :decoy ? Rez.Strings.DecoyCode : Rez.Strings.NewCode;
+    }
+
+    function pickedCodeMenu(id as Object) as Void {
+        if (id == :own) {
+            enterCode(:first);
+        } else if (id == :random) {
+            showRandomCode();
+        } else {
+            Ui.info(Rez.Strings.StrengthTitle, _strengthPages(), new Method(Flow, :codeMenu));
+        }
+    }
+
+    function leaveCodes() as Void {
+        if (Session.isOpen()) {
+            settings();
+        } else {
+            Nav.lockAndGoHome();
+        }
+    }
+
+    function showRandomCode() as Void {
+        _codeIsRandom = true;
+        var view = new RandomCodeView();
+        Nav.go(view, new RandomCodeDelegate(view));
+    }
+
+    function enterCode(stage as Symbol) as Void {
+        var title = stage == :unlock ? Rez.Strings.EnterCode : (stage == :first ? _codeTitle() : Rez.Strings.RepeatCode);
+        var view = new CodeView(stage, Ui.str(title));
         Nav.go(view, new CodeDelegate(view));
     }
 
-    function codeEntered(purpose as Symbol, code as ByteArray) as Void {
-        if (purpose == :unlock) {
-            Nav.go(new WorkView(code, false), new WorkDelegate());
-        } else if (purpose == :create) {
+    function explainStrength() as Void {
+        Ui.info(Rez.Strings.StrengthTitle, _strengthPages(), new Method(Flow, :backToNewCode));
+    }
+
+    // Keeps what was typed so far.
+    function backToNewCode() as Void {
+        enterCode(:first);
+    }
+
+    function codeCancelled(stage as Symbol) as Void {
+        if (stage == :unlock) {
+            Nav.lockAndGoHome();
+        } else if (stage == :repeat && _codeIsRandom) {
+            showRandomCode();
+        } else {
+            codeMenu();
+        }
+    }
+
+    function codeEntered(stage as Symbol, code as ByteArray) as Void {
+        if (stage == :unlock) {
+            Nav.go(new WorkView(code, :unlock), new WorkDelegate());
+        } else if (stage == :first) {
+            Session.setFirstCode(code);
             if (CodeRules.isTooSimple(code)) {
-                VaultCrypto.wipe(code);
-                Ui.message(Rez.Strings.TooSimple, Rez.Strings.TooSimpleBody, new Method(Flow, :newCode));
+                Ui.menu(Ui.str(Rez.Strings.EasyToGuess),
+                    [_item(:other, Rez.Strings.OtherCode), _item(:use, Rez.Strings.UseAnyway)], 0,
+                    new Method(Flow, :pickedSimple), new Method(Flow, :codeMenu));
             } else {
-                Session.setFirstCode(code);
                 enterCode(:repeat);
             }
         } else {
             var first = Session.firstCode;
             if (first != null && VaultCrypto.equal(first, code)) {
                 Session.setFirstCode(null);
-                Nav.go(new WorkView(code, true), new WorkDelegate());
+                Nav.go(new WorkView(code, _codePurpose), new WorkDelegate());
             } else {
                 VaultCrypto.wipe(code);
-                Session.setFirstCode(null);
-                Ui.message(Rez.Strings.CodesDiffer, Rez.Strings.TryAgain, new Method(Flow, :newCode));
+                Ui.message(Ui.str(Rez.Strings.CodesDiffer), Ui.str(Rez.Strings.TryAgain), new Method(Flow, :codesDiffer));
             }
         }
     }
 
-    function newCode() as Void {
-        enterCode(:create);
+    function codesDiffer() as Void {
+        codeCancelled(:repeat);
     }
 
-    function codeCancelled() as Void {
-        Session.setFirstCode(null);
-        if (Session.keys == null) {
-            Nav.lockAndGoHome();
+    function pickedSimple(id as Object) as Void {
+        if (id == :use) {
+            enterCode(:repeat);
         } else {
-            showSecret();
+            codeMenu();
         }
+    }
+
+    function codeSaved(ok as Boolean) as Void {
+        if (!ok) {
+            _saveFailed();
+        } else if (_codePurpose == :create) {
+            _entry = 0;
+            Ui.message(Ui.str(Rez.Strings.VaultReady), Ui.str(Rez.Strings.VaultReadyBody), new Method(Flow, :entryList));
+        } else if (_codePurpose == :decoy) {
+            Ui.message(Ui.str(Rez.Strings.DecoyReady), Ui.str(Rez.Strings.DecoyReadyBody), new Method(Flow, :settings));
+        } else {
+            Ui.message(Ui.str(Rez.Strings.AppName), Ui.str(Rez.Strings.CodeChanged), new Method(Flow, :settings));
+        }
+    }
+
+    function codeTaken() as Void {
+        Ui.message(Ui.str(Rez.Strings.OtherCode), Ui.str(Rez.Strings.CodeTakenBody), new Method(Flow, :codeMenu));
     }
 
     // --- Results ---
 
     function unlockFailed() as Void {
         Ui.buzz();
-        Ui.message(Rez.Strings.NotOpened, Rez.Strings.NotOpenedBody, new Method(Nav, :lockAndGoHome));
+        var body = Ui.str(Rez.Strings.NotOpenedBody);
+        if (Settings.selfErase() && VaultFile.exists()) {
+            var left = Guard.triesLeft();
+            if (left == 0) {
+                VaultFile.erase();
+                Ui.message(Ui.str(Rez.Strings.Erased), Ui.str(Rez.Strings.TooManyTries), _home());
+                return;
+            }
+            body = Ui.str(Rez.Strings.TriesLeft) + ": " + left;
+        }
+        Ui.message(Ui.str(Rez.Strings.NotOpened), body, _home());
     }
 
-    function created() as Void {
-        Ui.message(Rez.Strings.Saved, Rez.Strings.SavedBody, new Method(Nav, :lockAndGoHome));
-    }
-
-    function saveFailed() as Void {
-        Ui.buzz();
-        Ui.message(Rez.Strings.SaveFailed, Rez.Strings.SaveFailedBody, new Method(Nav, :lockAndGoHome));
-    }
-
-    // --- Menus ---
-
-    function showMenu(title as ResourceId, items as Array, back as Method() as Void) as Void {
-        var view = new ListView(title, items);
-        Nav.go(view, new ListDelegate(view, back));
-    }
-
-    function picked(id as Symbol) as Void {
-        if (id == :about) {
-            Nav.go(new AboutView(), new MessageDelegate(new Method(Nav, :lockAndGoHome)));
-        } else if (id == :edit) {
-            editText();
-        } else if (id == :code) {
-            enterCode(:create);
-        } else if (id == :lock || id == :keep) {
-            Nav.lockAndGoHome();
-        } else if (id == :erase) {
-            showMenu(Rez.Strings.EraseQuestion, [[:keep, Rez.Strings.No], [:eraseNow, Rez.Strings.YesErase]],
-                new Method(Nav, :lockAndGoHome));
-        } else if (id == :eraseNow) {
-            VaultFile.erase();
-            Guard.reset();
-            Ui.message(Rez.Strings.AppName, Rez.Strings.Erased, new Method(Nav, :lockAndGoHome));
-        } else if (id == :done) {
-            textDone();
-        } else if (id == :clear) {
-            Session.draft.clear();
-            backToTyping();
-        } else if (id == :discard) {
-            textDiscarded();
+    function _saved(next as Method() as Void) as Void {
+        Session.typing = false;
+        if (Session.save()) {
+            next.invoke();
+        } else {
+            _saveFailed();
         }
     }
 
-    function typingMenu() as Void {
-        showMenu(Rez.Strings.Text, [
-            [:done, Rez.Strings.Done],
-            [:clear, Rez.Strings.ClearText],
-            [:discard, Rez.Strings.Discard]
-        ], new Method(Flow, :backToTyping));
+    function _saveFailed() as Void {
+        Ui.buzz();
+        Ui.message(Ui.str(Rez.Strings.SaveFailed), Ui.str(Rez.Strings.SaveFailedBody), _home());
     }
 
-    // Returns to the editor without losing the draft.
-    function backToTyping() as Void {
-        var view = new TextEditView();
-        Nav.go(view, new TextEditDelegate(view));
+    // --- Settings ---
+
+    function settings() as Void {
+        _settingsAt(0);
+    }
+
+    function _settingsAt(selected as Number) as Void {
+        var seconds = Settings.autoLockSeconds();
+        var time = seconds < 60 ? seconds + " s" : (seconds / 60) + " min";
+        Ui.menu(Ui.str(Rez.Strings.Settings), [
+            [:autoLock, Ui.str(Rez.Strings.AutoLock) + ": " + time],
+            _item(:code, Rez.Strings.ChangeCode),
+            [:selfErase, Ui.str(Rez.Strings.SelfErase) + ": " + _onOff(Settings.selfErase())],
+            [:decoy, Ui.str(Rez.Strings.Decoy) + ": " + _onOff(Session.entries.hasDecoy)],
+            _item(:tips, Rez.Strings.Tips),
+            _item(:erase, Rez.Strings.Erase)
+        ], selected, new Method(Flow, :pickedSetting), new Method(Flow, :entryList));
+    }
+
+    function _onOff(on as Boolean) as String {
+        return Ui.str(on ? Rez.Strings.On : Rez.Strings.Off);
+    }
+
+    function pickedSetting(id as Object) as Void {
+        if (id == :autoLock) {
+            var choices = Settings.AUTO_LOCK_CHOICES;
+            var next = (choices.indexOf(Settings.autoLockSeconds()) + 1) % choices.size();
+            Settings.setAutoLockSeconds(choices[next]);
+            _settingsAt(0);
+        } else if (id == :code) {
+            _codePurpose = :change;
+            codeMenu();
+        } else if (id == :selfErase) {
+            selfEraseMenu();
+        } else if (id == :decoy) {
+            decoyMenu();
+        } else if (id == :tips) {
+            _tips(new Method(Flow, :settings));
+        } else {
+            askErase();
+        }
+    }
+
+    function selfEraseMenu() as Void {
+        Ui.menu(Ui.str(Rez.Strings.SelfErase), [
+            _item(:info, Rez.Strings.WhatIsThis),
+            _item(:toggle, Settings.selfErase() ? Rez.Strings.TurnOff : Rez.Strings.TurnOn)
+        ], 0, new Method(Flow, :pickedSelfErase), new Method(Flow, :settings));
+    }
+
+    function pickedSelfErase(id as Object) as Void {
+        if (id == :info) {
+            Ui.info(Rez.Strings.SelfErase, [Rez.Strings.Erase1, Rez.Strings.Erase2, Rez.Strings.Erase3] as Array<ResourceId>,
+                new Method(Flow, :selfEraseMenu));
+        } else {
+            Settings.setSelfErase(!Settings.selfErase());
+            _settingsAt(2);
+        }
+    }
+
+    function decoyMenu() as Void {
+        var on = Session.entries.hasDecoy;
+        var items = [
+            _item(:info, Rez.Strings.WhatIsThis),
+            _item(:setUp, on ? Rez.Strings.NewDecoy : Rez.Strings.SetUp)
+        ];
+        if (on) {
+            items.add(_item(:remove, Rez.Strings.Remove));
+        }
+        Ui.menu(Ui.str(Rez.Strings.Decoy), items, 0, new Method(Flow, :pickedDecoy), new Method(Flow, :settings));
+    }
+
+    function pickedDecoy(id as Object) as Void {
+        if (id == :info) {
+            Ui.info(Rez.Strings.Decoy, [Rez.Strings.Decoy1, Rez.Strings.Decoy2, Rez.Strings.Decoy3, Rez.Strings.Decoy4,
+                Rez.Strings.Decoy5] as Array<ResourceId>, new Method(Flow, :decoyMenu));
+        } else if (id == :setUp) {
+            _codePurpose = :decoy;
+            codeMenu();
+        } else if (Session.removeDecoy()) {
+            _settingsAt(3);
+        } else {
+            _saveFailed();
+        }
+    }
+
+    // --- Explanations ---
+
+    function _strengthPages() as Array<ResourceId> {
+        return [Rez.Strings.Strength1, Rez.Strings.Strength2, Rez.Strings.Strength3, Rez.Strings.Strength4] as Array<ResourceId>;
+    }
+
+    function _splitPages() as Array<ResourceId> {
+        return [Rez.Strings.Split1, Rez.Strings.Split2, Rez.Strings.Split3, Rez.Strings.Split4, Rez.Strings.Split5] as Array<ResourceId>;
+    }
+
+    function _tips(next as Method() as Void) as Void {
+        var pages = [Rez.Strings.Tip1, Rez.Strings.Tip2] as Array<ResourceId>;
+        pages.addAll(_splitPages());
+        pages.addAll(_strengthPages());
+        Ui.info(Rez.Strings.Tips, pages, next);
     }
 }

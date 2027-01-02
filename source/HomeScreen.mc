@@ -47,7 +47,7 @@ class HomeDelegate extends WatchUi.BehaviorDelegate {
 
     function onSelect() as Boolean {
         if (!VaultFile.exists()) {
-            Flow.editText();
+            Flow.newVault();
         } else if (Guard.remainingSeconds() > 0) {
             Ui.buzz();
         } else {

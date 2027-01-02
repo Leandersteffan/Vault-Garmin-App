@@ -12,6 +12,7 @@ module Guard {
     const FREE_TRIES = 4;
     const FIRST_WAIT = 60;
     const MAX_WAIT = 3600;
+    const ERASE_AFTER = 10;
 
     var _waitingSince as Number = 0;
 
@@ -41,6 +42,12 @@ module Guard {
     // does not give a free try.
     function countTry() as Void {
         Application.Storage.setValue(STORAGE_KEY, failures() + 1);
+    }
+
+    // Only used if self-erase is switched on.
+    function triesLeft() as Number {
+        var left = ERASE_AFTER - failures();
+        return left > 0 ? left : 0;
     }
 
     function reset() as Void {

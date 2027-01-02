@@ -5,44 +5,59 @@ import Toybox.StringUtil;
 
 // The encrypted vault as it is stored on the watch:
 //
-//   version(1) | flags(1) | units(4) | salt(16) | iv(16) | ciphertext(256) | tag(32)
+//   header:  version(1) | flags(1) | units(4) | salt(16)
+//   slot 0:  iv(16) | ciphertext(2048) | tag(32)
+//   slot 1:  iv(16) | ciphertext(2048) | tag(32)
 //
-// The tag is an HMAC over everything before it. It is checked before anything
-// is decrypted. Stored as Base64 text.
+// One slot holds the real entries. The other one holds the decoy entries or, if
+// there is no decoy, random bytes. Both look the same without the code, and
+// which one is the real one is chosen at random. So the file does not reveal
+// whether a decoy exists.
+//
+// The tag is an HMAC over the header, the slot number, the IV and the
+// ciphertext. It is checked before anything is decrypted.
 class VaultFile {
 
-    static const VERSION = 2;
+    static const VERSION = 3;
     static const FLAG_DEVICE_BOUND = 1;
     static const STORAGE_KEY = "vault";
     static const OLD_STORAGE_KEY = "v";    // test data written by version 1
 
-    static const HEADER_BYTES = 38;
-    static const TOTAL_BYTES = 326;
+    static const HEADER_BYTES = 22;
+    static const SLOT_BYTES = 2096;
+    static const TOTAL_BYTES = 4214;
 
     var flags as Number;
     var units as Number;
     var salt as ByteArray;
-    private var _bytes as ByteArray;
+    private var _header as ByteArray;
+    private var _slots as Array<ByteArray>;
 
-    private function initialize(bytes as ByteArray, flags_ as Number, units_ as Number, salt_ as ByteArray) {
-        _bytes = bytes;
-        flags = flags_;
-        units = units_;
-        salt = salt_;
+    private function initialize(header as ByteArray, slots as Array<ByteArray>) {
+        _header = header;
+        _slots = slots;
+        flags = header[1];
+        units = _units(header);
+        salt = header.slice(6, HEADER_BYTES);
     }
 
-    // Encrypts the text with a fresh random IV.
-    static function seal(flags as Number, units as Number, salt as ByteArray, keys as Array<ByteArray>,
-                         text as ByteArray, length as Number, iv as ByteArray?) as VaultFile {
-        if (iv == null) {
-            iv = Cryptography.randomBytes(VaultCrypto.IV_BYTES);
+    private static function _units(header as ByteArray) as Number {
+        return (header[2] << 24) | (header[3] << 16) | (header[4] << 8) | header[5];
+    }
+
+    // A new vault in which both slots are still random bytes.
+    static function create(flags as Number, units as Number, salt as ByteArray) as VaultFile {
+        var header = [VERSION, flags, (units >> 24) & 0xff, (units >> 16) & 0xff, (units >> 8) & 0xff, units & 0xff]b;
+        header.addAll(salt);
+        return new VaultFile(header, [_randomSlot(), _randomSlot()] as Array<ByteArray>);
+    }
+
+    private static function _randomSlot() as ByteArray {
+        var bytes = []b;
+        while (bytes.size() < SLOT_BYTES) {
+            bytes.addAll(Cryptography.randomBytes(VaultCrypto.SALT_BYTES));
         }
-        var bytes = [VERSION, flags, (units >> 24) & 0xff, (units >> 16) & 0xff, (units >> 8) & 0xff, units & 0xff]b;
-        bytes.addAll(salt);
-        bytes.addAll(iv);
-        bytes.addAll(VaultCrypto.encryptText(keys[0], iv, text, length));
-        bytes.addAll(VaultCrypto.hmac(keys[1], bytes));
-        return new VaultFile(bytes, flags, units, salt);
+        return bytes;
     }
 
     // Returns null if this cannot be a vault.
@@ -50,26 +65,52 @@ class VaultFile {
         if (bytes.size() != TOTAL_BYTES || bytes[0] != VERSION) {
             return null;
         }
-        var units = (bytes[2] << 24) | (bytes[3] << 16) | (bytes[4] << 8) | bytes[5];
-        if (units < 1 || units > KeyDeriver.MAX_UNITS) {
+        var header = bytes.slice(0, HEADER_BYTES);
+        if (_units(header) < 1 || _units(header) > KeyDeriver.MAX_UNITS) {
             return null;
         }
-        return new VaultFile(bytes, bytes[1], units, bytes.slice(6, 6 + VaultCrypto.SALT_BYTES));
+        return new VaultFile(header, [
+            bytes.slice(HEADER_BYTES, HEADER_BYTES + SLOT_BYTES),
+            bytes.slice(HEADER_BYTES + SLOT_BYTES, null)
+        ] as Array<ByteArray>);
     }
 
-    // Returns the text length, or -1 if the code is wrong or the data damaged.
-    function open(keys as Array<ByteArray>, text as ByteArray) as Number {
-        var body = _bytes.slice(0, TOTAL_BYTES - VaultCrypto.TAG_BYTES);
-        var tag = _bytes.slice(TOTAL_BYTES - VaultCrypto.TAG_BYTES, null);
-        if (!VaultCrypto.equal(VaultCrypto.hmac(keys[1], body), tag)) {
-            return -1;
+    private function _tag(slot as Number, macKey as ByteArray, body as ByteArray) as ByteArray {
+        var message = _header.slice(0, null);
+        message.add(slot);
+        message.addAll(body);
+        return VaultCrypto.hmac(macKey, message);
+    }
+
+    // Encrypts a frame into the slot with a fresh random IV. Only the tests
+    // pass an IV.
+    function seal(slot as Number, keys as Array<ByteArray>, frame as ByteArray, iv as ByteArray?) as Void {
+        var bytes = iv != null ? iv.slice(0, null) : Cryptography.randomBytes(VaultCrypto.IV_BYTES);
+        bytes.addAll(VaultCrypto.encrypt(keys[0], bytes.slice(0, null), frame));
+        bytes.addAll(_tag(slot, keys[1], bytes));
+        _slots[slot] = bytes;
+    }
+
+    // Returns the decrypted frame, or null if the key does not fit.
+    function open(slot as Number, keys as Array<ByteArray>) as ByteArray? {
+        var end = SLOT_BYTES - VaultCrypto.TAG_BYTES;
+        var body = _slots[slot].slice(0, end);
+        if (!VaultCrypto.equal(_tag(slot, keys[1], body), _slots[slot].slice(end, null))) {
+            return null;
         }
-        var iv = body.slice(HEADER_BYTES - VaultCrypto.IV_BYTES, HEADER_BYTES);
-        return VaultCrypto.decryptText(keys[0], iv, body.slice(HEADER_BYTES, null), text);
+        return VaultCrypto.decrypt(keys[0], body.slice(0, VaultCrypto.IV_BYTES), body.slice(VaultCrypto.IV_BYTES, null));
+    }
+
+    // Overwrites a slot with random bytes.
+    function clearSlot(slot as Number) as Void {
+        _slots[slot] = _randomSlot();
     }
 
     function bytes() as ByteArray {
-        return _bytes;
+        var all = _header.slice(0, null);
+        all.addAll(_slots[0]);
+        all.addAll(_slots[1]);
+        return all;
     }
 
     static function exists() as Boolean {
@@ -96,12 +137,12 @@ class VaultFile {
     function save() as Boolean {
         var previous = Application.Storage.getValue(STORAGE_KEY);
         try {
-            Application.Storage.setValue(STORAGE_KEY, StringUtil.convertEncodedString(_bytes, {
+            var text = StringUtil.convertEncodedString(bytes(), {
                 :fromRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY,
                 :toRepresentation => StringUtil.REPRESENTATION_STRING_BASE64
-            }) as String);
-            var check = load();
-            if (check != null && VaultCrypto.equal(check.bytes(), _bytes)) {
+            }) as String;
+            Application.Storage.setValue(STORAGE_KEY, text);
+            if (text.equals(Application.Storage.getValue(STORAGE_KEY))) {
                 Application.Storage.deleteValue(OLD_STORAGE_KEY);
                 return true;
             }
@@ -120,8 +161,11 @@ class VaultFile {
         return false;
     }
 
+    // Removes the vault together with its settings and the count of wrong codes.
     static function erase() as Void {
         Application.Storage.deleteValue(STORAGE_KEY);
         Application.Storage.deleteValue(OLD_STORAGE_KEY);
+        Settings.reset();
+        Guard.reset();
     }
 }

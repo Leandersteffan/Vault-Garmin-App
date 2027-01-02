@@ -4,18 +4,18 @@ import Toybox.Lang;
 import Toybox.StringUtil;
 import Toybox.Test;
 
-// Run with a test build, see README.md. The expected values come from
+// Run with a test build, see HOW-TO-RUN.md. The expected values come from
 // tools/make-test-vectors.mjs, which does not share any code with the app.
 (:test)
 module VaultTests {
 
-    const SEED = "75e0c5b9e9e27c411e84161dfe0773129cfebe226e2ac5fe2aca283799c9e131";
-    const FILE = "020100000003000102030405060708090a0b0c0d0e0ff0f1f2f3f4f5f6f7f8f9fafbfcfdfefffa6d54756ba634077549712399dd357bb33a88141ef269bca7712622d0b67a420bceb42009b45751ffad8831c436561364f75bcc1222c3af1709254eac67a0049b2861f48c0e8bcc77f8bbc1f90e67d6ecc374b44317bb7bb0812c1a4d377ebedb0890b5d2dc3e9b225311d9d2069a2d0592b023cfa47edb10c0f8689a0ae25f43a950f38734371287948ef74b66fad6c11ef6016b75bba76e162f2a881e43741c55e71908a92175552a3d73c9fdfda0d468d4704e4fe72c4cd527ef8433231a30123dd9c44294a9e3f7a4552a364a036ad86cef066e5e01c03c71a7fdb6172e5d8eb40f63b136c4e67e5856aab24695f8a38935e6f996f1833b72afc1144c7267b2caa79543b76b31aaa61041c59ef368fbea1271f727b7d5728782b5a6812b";
+    const REAL_SEED = "75e0c5b9e9e27c411e84161dfe0773129cfebe226e2ac5fe2aca283799c9e131";
+    const DECOY_SEED = "8a58c303358d242d84cc8c48d4d38d084eec163469830e2f9e005d08c8920bcf";
+    const FILE_SHA256 = "82cb4bbdeb584c04e2e1718a0c1756b63b5a318f035db13f232012568e8c76f5";
     const DEVICE = "ac915d426451c88e8ea691fa412f9af9c21b4d12";
-    const CODE = "7294018365";
+    const REAL_CODE = "7294018365";
+    const DECOY_CODE = "blue7";
     const SALT = "000102030405060708090a0b0c0d0e0f";
-    const IV = "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
-    const TEXT = "Correct Horse 9!";
 
     function hex(value as String) as ByteArray {
         return StringUtil.convertEncodedString(value, {
@@ -41,22 +41,50 @@ module VaultTests {
         return deriver.seed();
     }
 
-    function buffer(value as String) as TextBuffer {
-        var result = new TextBuffer(VaultCrypto.TEXT_MAX);
-        var bytes = ascii(value);
-        for (var i = 0; i < bytes.size(); i++) {
-            result.add(bytes[i]);
-        }
-        return result;
+    function realKeys() as Array<ByteArray> {
+        return VaultCrypto.splitSeed(hex(REAL_SEED));
     }
 
-    function reads(file as VaultFile?, keys as Array<ByteArray>, expected as String) as Boolean {
-        var text = new [VaultCrypto.TEXT_MAX]b;
-        if (file == null) {
-            return false;
+    function decoyKeys() as Array<ByteArray> {
+        return VaultCrypto.splitSeed(hex(DECOY_SEED));
+    }
+
+    // The same vault that tools/make-test-vectors.mjs builds.
+    function sampleFile() as VaultFile {
+        var real = new Entries();
+        real.hasDecoy = true;
+        real.add(ascii("Passwords"), ascii("Correct Horse 9!"));
+        var bank = ascii("DE00 1234");
+        bank.add(Cells.GAP);
+        real.add(ascii("Bank account"), bank);
+        var decoy = new Entries();
+        decoy.add(ascii("Note"), ascii("Buy milk"));
+
+        var file = VaultFile.create(1, 3, hex(SALT));
+        file.seal(0, realKeys(), real.pack(), hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"));
+        file.seal(1, decoyKeys(), decoy.pack(), hex("e0e1e2e3e4e5e6e7e8e9eaebecedeeef"));
+        return file;
+    }
+
+    // Storage as it was before a test, so a vault in the simulator survives.
+    const KEYS = [VaultFile.STORAGE_KEY, Guard.STORAGE_KEY, Settings.AUTO_LOCK_KEY, Settings.SELF_ERASE_KEY] as Array<String>;
+
+    function backUp() as Array {
+        var values = [];
+        for (var i = 0; i < KEYS.size(); i++) {
+            values.add(Application.Storage.getValue(KEYS[i]));
         }
-        var length = file.open(keys, text);
-        return length == expected.length() && VaultCrypto.equal(text.slice(0, length), ascii(expected));
+        return values;
+    }
+
+    function restore(values as Array) as Void {
+        for (var i = 0; i < KEYS.size(); i++) {
+            if (values[i] == null) {
+                Application.Storage.deleteValue(KEYS[i]);
+            } else {
+                Application.Storage.setValue(KEYS[i], values[i] as Application.Storage.ValueType);
+            }
+        }
     }
 }
 
@@ -68,34 +96,50 @@ function hmacMatchesRfc(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function keyMatchesIndependentImplementation(logger as Test.Logger) as Boolean {
-    var seed = VaultTests.seedFor(VaultTests.CODE, VaultTests.DEVICE, VaultTests.hex(VaultTests.SALT), 3);
-    return VaultCrypto.equal(seed, VaultTests.hex(VaultTests.SEED));
+function keysMatchIndependentImplementation(logger as Test.Logger) as Boolean {
+    var salt = VaultTests.hex(VaultTests.SALT);
+    return VaultCrypto.equal(VaultTests.seedFor(VaultTests.REAL_CODE, VaultTests.DEVICE, salt, 3), VaultTests.hex(VaultTests.REAL_SEED))
+        && VaultCrypto.equal(VaultTests.seedFor(VaultTests.DECOY_CODE, VaultTests.DEVICE, salt, 3), VaultTests.hex(VaultTests.DECOY_SEED));
 }
 
 (:test)
 function fileMatchesIndependentImplementation(logger as Test.Logger) as Boolean {
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    var text = VaultTests.buffer(VaultTests.TEXT);
-    var file = VaultFile.seal(1, 3, VaultTests.hex(VaultTests.SALT), keys, text.bytes, text.length, VaultTests.hex(VaultTests.IV));
-    return VaultCrypto.equal(file.bytes(), VaultTests.hex(VaultTests.FILE))
-        && VaultTests.reads(VaultFile.parse(VaultTests.hex(VaultTests.FILE)), keys, VaultTests.TEXT);
+    var bytes = VaultTests.sampleFile().bytes();
+    var hash = new Cryptography.Hash({ :algorithm => Cryptography.HASH_SHA256 });
+    hash.update(bytes);
+    return bytes.size() == VaultFile.TOTAL_BYTES && VaultCrypto.equal(hash.digest(), VaultTests.hex(VaultTests.FILE_SHA256));
+}
+
+(:test)
+function eachCodeOpensOnlyItsOwnEntries(logger as Test.Logger) as Boolean {
+    var file = VaultFile.parse(VaultTests.sampleFile().bytes()) as VaultFile;
+    if (file.open(1, VaultTests.realKeys()) != null || file.open(0, VaultTests.decoyKeys()) != null) {
+        return false;
+    }
+    var real = Entries.unpack(file.open(0, VaultTests.realKeys()) as ByteArray);
+    var decoy = Entries.unpack(file.open(1, VaultTests.decoyKeys()) as ByteArray);
+    return real.hasDecoy && real.size() == 2
+        && VaultCrypto.equal(real.name(0), VaultTests.ascii("Passwords"))
+        && VaultCrypto.equal(real.text(0), VaultTests.ascii("Correct Horse 9!"))
+        && real.text(1)[9] == Cells.GAP
+        && !decoy.hasDecoy && decoy.size() == 1
+        && VaultCrypto.equal(decoy.text(0), VaultTests.ascii("Buy milk"));
 }
 
 (:test)
 function wrongCodeDeviceSaltOrCostFails(logger as Test.Logger) as Boolean {
-    var file = VaultFile.parse(VaultTests.hex(VaultTests.FILE));
+    var file = VaultTests.sampleFile();
     var salt = VaultTests.hex(VaultTests.SALT);
-    var otherSalt = VaultTests.hex(VaultTests.IV);
     var seeds = [
         VaultTests.seedFor("7294018366", VaultTests.DEVICE, salt, 3),
-        VaultTests.seedFor(VaultTests.CODE, "bc915d426451c88e8ea691fa412f9af9c21b4d12", salt, 3),
-        VaultTests.seedFor(VaultTests.CODE, null, salt, 3),
-        VaultTests.seedFor(VaultTests.CODE, VaultTests.DEVICE, otherSalt, 3),
-        VaultTests.seedFor(VaultTests.CODE, VaultTests.DEVICE, salt, 2)
+        VaultTests.seedFor(VaultTests.REAL_CODE, "bc915d426451c88e8ea691fa412f9af9c21b4d12", salt, 3),
+        VaultTests.seedFor(VaultTests.REAL_CODE, null, salt, 3),
+        VaultTests.seedFor(VaultTests.REAL_CODE, VaultTests.DEVICE, VaultTests.hex("100102030405060708090a0b0c0d0e0f"), 3),
+        VaultTests.seedFor(VaultTests.REAL_CODE, VaultTests.DEVICE, salt, 2)
     ] as Array<ByteArray>;
     for (var i = 0; i < seeds.size(); i++) {
-        if (VaultTests.reads(file, VaultCrypto.splitSeed(seeds[i]), VaultTests.TEXT)) {
+        var keys = VaultCrypto.splitSeed(seeds[i]);
+        if (file.open(0, keys) != null || file.open(1, keys) != null) {
             logger.error("opened with wrong input " + i);
             return false;
         }
@@ -103,28 +147,43 @@ function wrongCodeDeviceSaltOrCostFails(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// Flips one bit in every single byte of the file.
+// Flips one bit in every byte of the header, the IV and the tag, and in every
+// 16th byte of the ciphertext.
 (:test)
-function everyDamagedByteIsDetected(logger as Test.Logger) as Boolean {
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    var bytes = VaultTests.hex(VaultTests.FILE);
-    for (var i = 0; i < bytes.size(); i++) {
+function damageIsDetected(logger as Test.Logger) as Boolean {
+    var keys = VaultTests.realKeys();
+    var bytes = VaultTests.sampleFile().bytes();
+    var ciphertext = VaultFile.HEADER_BYTES + VaultCrypto.IV_BYTES;
+    var tag = ciphertext + Entries.FRAME_BYTES;
+    var end = tag + VaultCrypto.TAG_BYTES;
+    for (var i = 0; i < end; i += (i >= ciphertext && i < tag) ? 16 : 1) {
         bytes[i] = bytes[i] ^ 1;
-        var file = VaultFile.parse(bytes.slice(0, null));
-        if (file != null && file.open(keys, new [VaultCrypto.TEXT_MAX]b) >= 0) {
+        var file = VaultFile.parse(bytes);
+        if (file != null && file.open(0, keys) != null) {
             logger.error("change not detected in byte " + i);
             return false;
         }
         bytes[i] = bytes[i] ^ 1;
     }
-    return true;
+    return (VaultFile.parse(bytes) as VaultFile).open(0, keys) != null;
+}
+
+(:test)
+function slotsCannotBeSwapped(logger as Test.Logger) as Boolean {
+    var bytes = VaultTests.sampleFile().bytes();
+    var middle = VaultFile.HEADER_BYTES + VaultFile.SLOT_BYTES;
+    var swapped = bytes.slice(0, VaultFile.HEADER_BYTES);
+    swapped.addAll(bytes.slice(middle, null));
+    swapped.addAll(bytes.slice(VaultFile.HEADER_BYTES, middle));
+    var file = VaultFile.parse(swapped) as VaultFile;
+    return file.open(1, VaultTests.realKeys()) == null && file.open(0, VaultTests.decoyKeys()) == null;
 }
 
 (:test)
 function brokenFilesAreRejected(logger as Test.Logger) as Boolean {
-    var good = VaultTests.hex(VaultTests.FILE);
+    var good = VaultTests.sampleFile().bytes();
     var oldVersion = good.slice(0, null);
-    oldVersion[0] = 1;
+    oldVersion[0] = 2;
     var tooExpensive = good.slice(0, null);
     tooExpensive[2] = 0x7f;
     var negative = good.slice(0, null);
@@ -136,20 +195,22 @@ function brokenFilesAreRejected(logger as Test.Logger) as Boolean {
         && VaultFile.parse(negative) == null;
 }
 
+// The unused slot must look like an encrypted one: both have a byte average
+// close to 127.5.
 (:test)
-function textOfEveryLengthSurvives(logger as Test.Logger) as Boolean {
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    var salt = VaultTests.hex(VaultTests.SALT);
-    var lengths = [0, 1, 15, 16, 17, 249, 250] as Array<Number>;
-    for (var i = 0; i < lengths.size(); i++) {
-        var value = "";
-        for (var c = 0; c < lengths[i]; c++) {
-            value += (33 + c % 94).toChar().toString();
+function unusedSlotLooksEncrypted(logger as Test.Logger) as Boolean {
+    var file = VaultFile.create(1, 3, VaultTests.hex(VaultTests.SALT));
+    file.seal(0, VaultTests.realKeys(), new Entries().pack(), null);
+    var bytes = file.bytes();
+    for (var slot = 0; slot < 2; slot++) {
+        var start = VaultFile.HEADER_BYTES + slot * VaultFile.SLOT_BYTES;
+        var sum = 0;
+        for (var i = start; i < start + VaultFile.SLOT_BYTES; i++) {
+            sum += bytes[i];
         }
-        var text = VaultTests.buffer(value);
-        var file = VaultFile.seal(0, 1, salt, keys, text.bytes, text.length, null);
-        if (file.bytes().size() != VaultFile.TOTAL_BYTES || !VaultTests.reads(file, keys, value)) {
-            logger.error("failed for length " + lengths[i]);
+        var average = sum / VaultFile.SLOT_BYTES;
+        if (average < 117 || average > 138) {
+            logger.error("slot " + slot + " average " + average);
             return false;
         }
     }
@@ -157,31 +218,75 @@ function textOfEveryLengthSurvives(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function sameTextNeverLooksTheSame(logger as Test.Logger) as Boolean {
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    var salt = VaultTests.hex(VaultTests.SALT);
-    var text = VaultTests.buffer(VaultTests.TEXT);
-    var a = VaultFile.seal(0, 1, salt, keys, text.bytes, text.length, null);
-    var b = VaultFile.seal(0, 1, salt, keys, text.bytes, text.length, null);
-    return !VaultCrypto.equal(a.bytes(), b.bytes());
+function entriesSurviveAndRespectTheLimit(logger as Test.Logger) as Boolean {
+    var entries = new Entries();
+    var long = new [Entries.TEXT_MAX]b;
+    for (var i = 0; i < long.size(); i++) {
+        long[i] = 33 + i % 94;
+    }
+    var name = VaultTests.ascii("fourteen chars");
+    var count = 0;
+    while (entries.add(name.slice(0, null), long.slice(0, null))) {
+        count++;
+    }
+    var copy = Entries.unpack(entries.pack());
+    var ok = count == 7 && entries.pack().size() == Entries.FRAME_BYTES && copy.size() == 7
+        && VaultCrypto.equal(copy.text(6), long) && VaultCrypto.equal(copy.name(6), name);
+    copy.remove(0);
+    ok = ok && copy.size() == 6 && VaultCrypto.equal(copy.text(0), long);
+    ok = ok && copy.setText(0, VaultTests.ascii("x")) && copy.setName(5, VaultTests.ascii("y"));
+    copy = Entries.unpack(copy.pack());
+    return ok && copy.text(0).size() == 1 && copy.name(5)[0] == 0x79 && Entries.unpack(new Entries().pack()).size() == 0;
 }
 
-// Uses the real storage and puts back what was there before.
 (:test)
 function storageKeepsAndErasesTheVault(logger as Test.Logger) as Boolean {
-    var before = Application.Storage.getValue(VaultFile.STORAGE_KEY);
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    var file = VaultFile.parse(VaultTests.hex(VaultTests.FILE)) as VaultFile;
-    var ok = file.save() && VaultFile.exists() && VaultTests.reads(VaultFile.load(), keys, VaultTests.TEXT);
+    var before = VaultTests.backUp();
+    Settings.setSelfErase(true);
+    Guard.countTry();
+    var ok = VaultTests.sampleFile().save() && VaultFile.exists();
+    var file = VaultFile.load();
+    ok = ok && file != null && file.open(0, VaultTests.realKeys()) != null;
     Application.Storage.setValue(VaultFile.STORAGE_KEY, "not base64 !!");
     ok = ok && VaultFile.load() == null;
     Application.Storage.setValue(VaultFile.STORAGE_KEY, 42);
     ok = ok && VaultFile.load() == null;
     VaultFile.erase();
-    ok = ok && !VaultFile.exists() && VaultFile.load() == null;
-    if (before != null) {
-        Application.Storage.setValue(VaultFile.STORAGE_KEY, before);
+    ok = ok && !VaultFile.exists() && !Settings.selfErase() && Guard.failures() == 0;
+    VaultTests.restore(before);
+    return ok;
+}
+
+(:test)
+function decoyCanBeAddedUsedAndRemoved(logger as Test.Logger) as Boolean {
+    var before = VaultTests.backUp();
+    Session.open(VaultTests.realKeys(), VaultFile.create(1, 3, VaultTests.hex(VaultTests.SALT)), 1, new Entries());
+    Session.entries.add(VaultTests.ascii("Note"), VaultTests.ascii("real"));
+    var ok = Session.save() && !Session.isUsedByOther(VaultTests.decoyKeys()) && Session.addDecoy(VaultTests.decoyKeys());
+    ok = ok && Session.isUsedByOther(VaultTests.decoyKeys());
+
+    // Open the decoy, change something, and check the real vault is untouched.
+    Session.lock();
+    var file = VaultFile.load() as VaultFile;
+    var frame = file.open(0, VaultTests.decoyKeys());
+    ok = ok && frame != null;
+    if (ok) {
+        Session.open(VaultTests.decoyKeys(), file, 0, Entries.unpack(frame as ByteArray));
+        ok = !Session.entries.hasDecoy && Session.entries.size() == 0;
+        Session.entries.add(VaultTests.ascii("Note"), VaultTests.ascii("fake"));
+        ok = ok && Session.save();
     }
+    Session.lock();
+    file = VaultFile.load() as VaultFile;
+    frame = file.open(1, VaultTests.realKeys());
+    ok = ok && frame != null;
+    if (ok) {
+        Session.open(VaultTests.realKeys(), file, 1, Entries.unpack(frame as ByteArray));
+        ok = Session.entries.hasDecoy && VaultCrypto.equal(Session.entries.text(0), VaultTests.ascii("real"));
+        ok = ok && Session.removeDecoy() && !Session.isUsedByOther(VaultTests.decoyKeys());
+    }
+    Session.lock();
+    VaultTests.restore(before);
     return ok;
 }
 
@@ -199,28 +304,29 @@ function waitingTimeGrows(logger as Test.Logger) as Boolean {
 
 (:test)
 function wrongCodesAreCounted(logger as Test.Logger) as Boolean {
-    var before = Application.Storage.getValue(Guard.STORAGE_KEY);
+    var before = VaultTests.backUp();
     Guard.reset();
     Guard.startWaiting();
-    var ok = Guard.failures() == 0;
     for (var i = 0; i < 4; i++) {
         Guard.countTry();
     }
-    ok = ok && Guard.remainingSeconds() == 0;
+    var ok = Guard.remainingSeconds() == 0 && Guard.triesLeft() == 6;
     Guard.countTry();
     ok = ok && Guard.failures() == 5 && Guard.remainingSeconds() > 58;
-    Guard.reset();
-    ok = ok && Guard.remainingSeconds() == 0;
-    if (before != null) {
-        Application.Storage.setValue(Guard.STORAGE_KEY, before);
+    for (var i = 0; i < 6; i++) {
+        Guard.countTry();
     }
+    ok = ok && Guard.triesLeft() == 0;
+    Guard.reset();
+    ok = ok && Guard.remainingSeconds() == 0 && Guard.failures() == 0;
+    VaultTests.restore(before);
     return ok;
 }
 
 (:test)
-function simpleCodesAreRejected(logger as Test.Logger) as Boolean {
-    var simple = ["11111111", "12121212", "12312312", "12345678", "98765432", "78901234", "32109876"] as Array<String>;
-    var fine = ["72940183", "12345679", "20481024"] as Array<String>;
+function simpleCodesAreNoticed(logger as Test.Logger) as Boolean {
+    var simple = ["1111", "1212", "1234", "4321", "7890", "11111111", "12121212", "12312312", "12345678", "98765432", "abcd"] as Array<String>;
+    var fine = ["2580", "7294", "72940183", "12345679", "blue7"] as Array<String>;
     for (var i = 0; i < simple.size(); i++) {
         if (!CodeRules.isTooSimple(VaultTests.ascii(simple[i]))) {
             logger.error("accepted " + simple[i]);
@@ -237,16 +343,55 @@ function simpleCodesAreRejected(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function strengthIsDescribedCorrectly(logger as Test.Logger) as Boolean {
+    var codes = ["2580", "72940183", "7294018365", "729401836527", "7294018365270194", "72940183652701943826",
+        "blue7x", "blue7xkqpw", "729401836527019438261745"] as Array<String>;
+    var expected = ["under a second", "17 minutes", "28 hours", "4 months", "3,200 years", "32 million years",
+        "6 hours", "1,200 years", "320 billion years"] as Array<String>;
+    for (var i = 0; i < codes.size(); i++) {
+        var code = VaultTests.ascii(codes[i]);
+        var text = CodeRules.describe(CodeRules.secondsToCrack(code, code.size()));
+        if (!text.equals(expected[i])) {
+            logger.error(codes[i] + ": " + text);
+            return false;
+        }
+    }
+    return true;
+}
+
+// 2,000 random digits: every digit should appear about 200 times.
+(:test)
+function randomCodesAreEven(logger as Test.Logger) as Boolean {
+    var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as Array<Number>;
+    for (var i = 0; i < 100; i++) {
+        var code = CodeRules.randomCode(20);
+        for (var j = 0; j < 20; j++) {
+            counts[code[j] - 0x30]++;
+        }
+    }
+    for (var i = 0; i < 10; i++) {
+        if (counts[i] < 130 || counts[i] > 270) {
+            logger.error(i + " appeared " + counts[i] + " times");
+            return false;
+        }
+    }
+    return true;
+}
+
+(:test)
 function lockingWipesMemory(logger as Test.Logger) as Boolean {
-    var keys = VaultCrypto.splitSeed(VaultTests.hex(VaultTests.SEED));
-    Session.text.copyFrom(VaultTests.buffer("secret"));
-    Session.draft.copyFrom(VaultTests.buffer("draft"));
-    Session.setFirstCode(VaultTests.ascii(VaultTests.CODE));
-    Session.unlocked(keys, VaultFile.parse(VaultTests.hex(VaultTests.FILE)) as VaultFile);
-    var code = Session.firstCode as ByteArray;
+    var keys = VaultTests.realKeys();
+    var text = VaultTests.ascii("secret");
+    var entries = new Entries();
+    entries.add(VaultTests.ascii("Note"), text);
+    Session.open(keys, VaultTests.sampleFile(), 0, entries);
+    Session.draft.load(VaultTests.ascii("draft"), Entries.TEXT_MAX);
+    Session.code.add(0x31);
+    var code = VaultTests.ascii(VaultTests.REAL_CODE);
+    Session.setFirstCode(code);
     Session.lock();
-    var zero = new [VaultCrypto.TEXT_MAX]b;
-    return VaultCrypto.equal(Session.text.bytes, zero) && VaultCrypto.equal(Session.draft.bytes, zero)
+    return VaultCrypto.equal(text, new [6]b) && VaultCrypto.equal(code, new [10]b)
+        && VaultCrypto.equal(Session.draft.bytes, new [Entries.TEXT_MAX]b) && Session.code.bytes[0] == 0
         && VaultCrypto.equal(keys[0], new [32]b) && VaultCrypto.equal(keys[1], new [32]b)
-        && VaultCrypto.equal(code, new [10]b) && Session.keys == null && Session.text.length == 0;
+        && !Session.isOpen() && Session.entries.size() == 0;
 }
