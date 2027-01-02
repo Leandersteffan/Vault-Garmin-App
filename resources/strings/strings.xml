@@ -84,9 +84,12 @@
     <string id="WhatIsThis">What is this?</string>
     <string id="TurnOn">Turn on</string>
     <string id="TurnOff">Turn off</string>
-    <string id="SetUp">Set up</string>
+    <string id="DecoyQuestion">Add a decoy?</string>
+    <string id="YesSetUp">Yes, set up</string>
     <string id="NewDecoy">Start over</string>
     <string id="Remove">Remove</string>
+    <string id="RemoveQuestion">Remove decoy?</string>
+    <string id="YesRemove">Yes, remove</string>
     <string id="DecoyReady">Decoy ready</string>
     <string id="DecoyReadyBody">Unlock with it and\nadd some entries</string>
     <string id="Erase">Erase vault</string>
@@ -119,6 +122,6 @@
     <string id="Decoy1">A second code that\nopens another vault\nwith harmless entries.</string>
     <string id="Decoy2">If somebody forces you\nto open your vault, you\nenter the decoy code.</string>
     <string id="Decoy3">Neither the decoy nor\nthe stored file shows\nthat there is a real\nvault too.</string>
-    <string id="Decoy4">Set it up, unlock with\nthe decoy code and add\na few believable\nentries.</string>
-    <string id="Decoy5">Never set up a decoy\nwhile you are in the\ndecoy. That erases\nthe real vault.</string>
+    <string id="Decoy4">You can only add it\nwhile you create a vault.\nLater, nothing in the\ndecoy hints at it.</string>
+    <string id="Decoy5">When it is ready, unlock\nwith the decoy code and\nadd a few believable\nentries.</string>
 </strings>

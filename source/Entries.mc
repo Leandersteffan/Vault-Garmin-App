@@ -12,7 +12,8 @@ class Entries {
     static const TEXT_MAX = 250;
     static const NAME_MAX = 14;
 
-    // Only known inside the real vault. The decoy always says false.
+    // Only true inside a real vault that has a decoy. The decoy itself says
+    // false, like a vault without one.
     var hasDecoy as Boolean = false;
 
     private var _names as Array<ByteArray> = [] as Array<ByteArray>;

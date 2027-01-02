@@ -10,8 +10,8 @@ You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/), the
    monkeyc -f monkey.jungle -d fenix6pro -r -o bin/Vault.prg -y <path to developer_key>
    ```
 
-2. Connect the watch with the USB cable. It appears in the Explorer.
-3. Copy `Vault.prg` to the folder `GARMIN\Apps` on the watch.
+2. Connect the watch with the USB cable. After a moment it appears in the Explorer under **This PC** as `fenix 6 Pro`.
+3. Open it and the storage inside, and copy `Vault.prg` to the folder `GARMIN\Apps`.
 4. Disconnect the watch. Vault is now in the list that opens with START.
 
 To update, copy the new file over the old one. Your vault stays, as long as the app is not deleted from the watch.

@@ -7,6 +7,7 @@ module Flow {
     // What the code that is being entered is for: :create, :change or :decoy.
     var _codePurpose as Symbol = :create;
     var _codeIsRandom as Boolean = false;
+    var _vaultIsNew as Boolean = false;
 
     // The entry that is open, or -1 for a new one that is not saved yet.
     var _entry as Number = -1;
@@ -267,7 +268,9 @@ module Flow {
     }
 
     function leaveCodes() as Void {
-        if (Session.isOpen()) {
+        if (_codePurpose == :decoy) {
+            backToDecoy();
+        } else if (Session.isOpen()) {
             settings();
         } else {
             Nav.lockAndGoHome();
@@ -345,13 +348,18 @@ module Flow {
         if (!ok) {
             _saveFailed();
         } else if (_codePurpose == :create) {
-            _entry = 0;
-            Ui.message(Ui.str(Rez.Strings.VaultReady), Ui.str(Rez.Strings.VaultReadyBody), new Method(Flow, :entryList));
+            askDecoy();
         } else if (_codePurpose == :decoy) {
-            Ui.message(Ui.str(Rez.Strings.DecoyReady), Ui.str(Rez.Strings.DecoyReadyBody), new Method(Flow, :settings));
+            Ui.message(Ui.str(Rez.Strings.DecoyReady), Ui.str(Rez.Strings.DecoyReadyBody), new Method(Flow, :decoyAdded));
         } else {
             Ui.message(Ui.str(Rez.Strings.AppName), Ui.str(Rez.Strings.CodeChanged), new Method(Flow, :settings));
         }
+    }
+
+    function vaultReady() as Void {
+        _vaultIsNew = false;
+        _entry = 0;
+        Ui.message(Ui.str(Rez.Strings.VaultReady), Ui.str(Rez.Strings.VaultReadyBody), new Method(Flow, :entryList));
     }
 
     function codeTaken() as Void {
@@ -392,24 +400,32 @@ module Flow {
     // --- Settings ---
 
     function settings() as Void {
+        _vaultIsNew = false;
         _settingsAt(0);
     }
 
     function _settingsAt(selected as Number) as Void {
-        var seconds = Settings.autoLockSeconds();
-        var time = seconds < 60 ? seconds + " s" : (seconds / 60) + " min";
-        Ui.menu(Ui.str(Rez.Strings.Settings), [
-            [:autoLock, Ui.str(Rez.Strings.AutoLock) + ": " + time],
-            _item(:code, Rez.Strings.ChangeCode),
-            [:selfErase, Ui.str(Rez.Strings.SelfErase) + ": " + _onOff(Settings.selfErase())],
-            [:decoy, Ui.str(Rez.Strings.Decoy) + ": " + _onOff(Session.entries.hasDecoy)],
-            _item(:tips, Rez.Strings.Tips),
-            _item(:erase, Rez.Strings.Erase)
-        ], selected, new Method(Flow, :pickedSetting), new Method(Flow, :entryList));
+        Ui.menu(Ui.str(Rez.Strings.Settings), settingsItems(), selected,
+            new Method(Flow, :pickedSetting), new Method(Flow, :entryList));
     }
 
-    function _onOff(on as Boolean) as String {
-        return Ui.str(on ? Rez.Strings.On : Rez.Strings.Off);
+    // The decoy is only listed in a real vault that has one. The decoy itself
+    // and a vault without a decoy show the same items, so a missing item does
+    // not give the decoy away.
+    function settingsItems() as Array {
+        var seconds = Settings.autoLockSeconds();
+        var time = seconds < 60 ? seconds + " s" : (seconds / 60) + " min";
+        var items = [
+            [:autoLock, Ui.str(Rez.Strings.AutoLock) + ": " + time],
+            _item(:code, Rez.Strings.ChangeCode),
+            [:selfErase, Ui.str(Rez.Strings.SelfErase) + ": " + Ui.str(Settings.selfErase() ? Rez.Strings.On : Rez.Strings.Off)]
+        ];
+        if (Session.entries.hasDecoy) {
+            items.add(_item(:decoy, Rez.Strings.Decoy));
+        }
+        items.add(_item(:tips, Rez.Strings.Tips));
+        items.add(_item(:erase, Rez.Strings.Erase));
+        return items;
     }
 
     function pickedSetting(id as Object) as Void {
@@ -449,27 +465,65 @@ module Flow {
         }
     }
 
+    // --- Decoy ---
+
+    // Asked once for every new vault. Offering it later would mean offering it
+    // inside the decoy too, where it would overwrite the real vault.
+    function askDecoy() as Void {
+        _vaultIsNew = true;
+        Ui.menu(Ui.str(Rez.Strings.DecoyQuestion), [
+            _item(:no, Rez.Strings.No),
+            _item(:setUp, Rez.Strings.YesSetUp),
+            _item(:info, Rez.Strings.WhatIsThis)
+        ], 0, new Method(Flow, :pickedDecoy), new Method(Flow, :askDecoy));
+    }
+
+    // Only reachable in a real vault that has a decoy.
     function decoyMenu() as Void {
-        var on = Session.entries.hasDecoy;
-        var items = [
+        Ui.menu(Ui.str(Rez.Strings.Decoy), [
             _item(:info, Rez.Strings.WhatIsThis),
-            _item(:setUp, on ? Rez.Strings.NewDecoy : Rez.Strings.SetUp)
-        ];
-        if (on) {
-            items.add(_item(:remove, Rez.Strings.Remove));
-        }
-        Ui.menu(Ui.str(Rez.Strings.Decoy), items, 0, new Method(Flow, :pickedDecoy), new Method(Flow, :settings));
+            _item(:setUp, Rez.Strings.NewDecoy),
+            _item(:remove, Rez.Strings.Remove)
+        ], 0, new Method(Flow, :pickedDecoy), new Method(Flow, :settings));
     }
 
     function pickedDecoy(id as Object) as Void {
         if (id == :info) {
             Ui.info(Rez.Strings.Decoy, [Rez.Strings.Decoy1, Rez.Strings.Decoy2, Rez.Strings.Decoy3, Rez.Strings.Decoy4,
-                Rez.Strings.Decoy5] as Array<ResourceId>, new Method(Flow, :decoyMenu));
+                Rez.Strings.Decoy5] as Array<ResourceId>, new Method(Flow, :backToDecoy));
         } else if (id == :setUp) {
             _codePurpose = :decoy;
             codeMenu();
+        } else if (id == :remove) {
+            Ui.menu(Ui.str(Rez.Strings.RemoveQuestion),
+                [_item(:no, Rez.Strings.No), _item(:yes, Rez.Strings.YesRemove)], 0,
+                new Method(Flow, :pickedRemove), new Method(Flow, :decoyMenu));
+        } else {
+            vaultReady();
+        }
+    }
+
+    function backToDecoy() as Void {
+        if (_vaultIsNew) {
+            askDecoy();
+        } else {
+            decoyMenu();
+        }
+    }
+
+    function decoyAdded() as Void {
+        if (_vaultIsNew) {
+            vaultReady();
+        } else {
+            settings();
+        }
+    }
+
+    function pickedRemove(id as Object) as Void {
+        if (id != :yes) {
+            decoyMenu();
         } else if (Session.removeDecoy()) {
-            _settingsAt(3);
+            settings();
         } else {
             _saveFailed();
         }

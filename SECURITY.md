@@ -63,13 +63,21 @@ It protects against guessing on the watch. It does nothing against somebody who 
 
 ## Decoy
 
-The decoy is a second vault with its own code in the other slot. Opened with the decoy code, the app looks like a vault without a decoy, and the settings say `Decoy: off`. A short decoy code does not make the real code weaker.
+The decoy is a second vault with its own code in the other slot. A short decoy code does not make the encryption of the real vault weaker.
+
+The app offers a decoy only once, while you create a vault. After that, the settings list it only in a real vault that has one. This is why:
+
+- The code of this app is public. If the option were missing in the decoy but present in every other vault, a missing option would give the decoy away. Now a decoy and a vault without a decoy have exactly the same menus. A unit test checks this.
+- Setting up a decoy inside the decoy would overwrite the real vault. There is no longer a way to do that.
+
+If you want to add a decoy later, you have to erase the vault and create a new one.
 
 Its limits:
 
 - **People can read this page.** They may know that the app has decoys. They cannot prove that you use one, but they can keep asking.
 - **Two copies of the file** from different days show which slot changed in between. Somebody who copies the file regularly can see that both are in use.
-- **The decoy does not know about the real vault.** It cannot warn anybody, because that would give it away. Setting up a decoy while the decoy is open overwrites the real vault, and erasing from there erases everything.
+- **Erasing erases both.** The decoy cannot warn that there is another vault, because that would give it away.
+- **The decoy code resets the count of wrong codes**, like every correct code. Somebody who has it can use it to skip the waiting times and self-erase while guessing the real code by hand. So if you use a decoy, give the real vault a long code.
 - **An empty decoy convinces nobody.** Add a few believable entries.
 
 ## Split passwords

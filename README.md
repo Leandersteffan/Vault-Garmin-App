@@ -32,7 +32,7 @@ Everything below is optional:
 - **Split password.** Store only a part of a password and keep the rest in your head. A green `?` marks where your part belongs. Whoever opens the vault still can't use the password.
 - **Auto-lock** after 30 seconds, 1, 2 or 5 minutes without a button press.
 - **Self-erase.** Ten wrong codes in a row erase the vault.
-- **Decoy code.** A second code that opens another vault with harmless entries, for the day somebody forces you to open it. Neither the decoy nor the stored file shows that there is a real vault too.
+- **Decoy code.** A second code that opens another vault with harmless entries, for the day somebody forces you to open it. You can only add it while you create a vault. After that, the decoy looks exactly like a vault that never had one, and nothing in it hints at the real one.
 
 ## What happens when somebody gets your watch
 
@@ -74,7 +74,7 @@ Vault can't protect you from somebody who watches you type, or who takes your wa
 | BACK | Delete the last character, go back, lock |
 | Hold UP | Menu. When entering a code: OK |
 
-1. Press START, choose a code and repeat it.
+1. Press START, choose a code and repeat it. Then decide if you want a decoy.
 2. Choose `+ New entry`, pick a name and type your text. Above the first letter are `space`, `ABC` / `123` / `#$&`, `Done`, `gap [?]` and `( i )`.
 3. Lock the vault and unlock it once, to make sure you know the code.
 

@@ -291,6 +291,32 @@ function decoyCanBeAddedUsedAndRemoved(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function decoyLooksLikeAVaultWithoutOne(logger as Test.Logger) as Boolean {
+    var before = VaultTests.backUp();
+    var salt = VaultTests.hex(VaultTests.SALT);
+    Session.open(VaultTests.realKeys(), VaultFile.create(1, 3, salt), 1, new Entries());
+    var without = Flow.settingsItems();
+    var ok = Session.save() && Session.addDecoy(VaultTests.decoyKeys());
+    var real = Flow.settingsItems();
+    Session.lock();
+
+    var file = VaultFile.load() as VaultFile;
+    Session.open(VaultTests.decoyKeys(), file, 0, Entries.unpack(file.open(0, VaultTests.decoyKeys()) as ByteArray));
+    var decoy = Flow.settingsItems();
+    ok = ok && decoy.size() == without.size() && real.size() == decoy.size() + 1;
+    for (var i = 0; ok && i < decoy.size(); i++) {
+        var item = decoy[i] as Array;
+        var other = without[i] as Array;
+        if (item[0] == :decoy || item[0] != other[0] || !(item[1] as String).equals(other[1] as String)) {
+            ok = false;
+        }
+    }
+    Session.lock();
+    VaultTests.restore(before);
+    return ok;
+}
+
+(:test)
 function waitingTimeGrows(logger as Test.Logger) as Boolean {
     var expected = [0, 0, 0, 0, 0, 60, 120, 240, 480, 960, 1920, 3600, 3600] as Array<Number>;
     for (var i = 0; i < expected.size(); i++) {
